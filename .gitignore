@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# data, models, reports live in ~/llm-data (never in git)
+*.gguf
+.env
