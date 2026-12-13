@@ -1,0 +1,37 @@
+# Progress
+
+## Phase: simulations only (plan §9d Layer A) — 2026-12-13
+
+### Done
+- Repo initialised locally (no GitHub repo yet). Repo-local git identity uses the GitHub noreply address.
+- `sim/models.py`: 7 model configs; every stored value verified against the official config.json (`python -m sim.fetch_configs` → all OK).
+- `sim/quants.py` + `sim/gguf_header.py`: 33 GGUF files; sizes from HF listings; tensor-group bytes from GGUF headers
+  (range reads, 423 MB of header metadata, no weights). Header + tensors = file size for all 33 (≤1.2 KB padding).
+- `sim/vram.py`, `sim/roofline.py`, `sim/thermal.py`, `sim/report.py`; 93 pytest tests, all passing.
+- Report: `~/llm-data/sim/layer-a-report.md`.
+
+### Decisions
+- Plain venv (`uv` not installed). Standard library only at runtime; pytest for tests.
+- All estimates live in `sim/assumptions.py` with a note each; the report prints them. Config- and file-derived numbers are not estimates.
+- Weights bytes read per token come from exact GGUF tensor groups, not a uniform bits/weight estimate
+  (the uniform estimate under-counted dense/attention bytes by ~2x on unsloth MoE files and mis-ranked them).
+- KV cache: K and V both stored for Gemma 4 global layers (`attention_k_eq_v`), conservative; option `k_eq_v_shares_cache` exists.
+- Sliding-window cache = min(ctx, window + n_ubatch) per slot (llama.cpp default, not `--swa-full`).
+- Full GGUF file counted in VRAM (conservative; llama.cpp may keep the input embedding in host RAM).
+- MoE expert reads at batch > 1: closed-form expectation under uniform routing (upper bound). No sampling anywhere.
+- Ranking: fitting configs by predicted per-slot tok/s with the context full, at the plan's 200 W cap.
+- CPU evaluated at the plan's 5 GiB RAM budget and at 8 GiB for comparison.
+
+### Open questions (need measurement; see the report's calibration list)
+- GPU/CPU bandwidth efficiency (0.60 / 0.65 placeholders) → 3–5 llama-bench runs each.
+- Power-cap → bandwidth curve and SM clock lock effect → short sweep.
+- Real overhead and KV sizes from llama-server load logs (Gemma 4 K=V, SWA cache, embedding placement).
+- Gemma 4 E4B on CPU: its 1.9 GB per-layer-embedding table is only row-read; resident RAM may be lower than the file size.
+- Thermal R/C for GPU and room → auditor samples + a room sensor. One room time constant is a simplification.
+- Trace-driven workload replay (Layer A item 4) needs recorded auditor traces → after the auditor exists.
+
+### Blocked on user
+- Calibration runs need llama.cpp built (build order step 1 sudo: build tools) and 3–5 model downloads: user's go-ahead.
+- Room thermal fit needs the USB room sensor (hardware).
+- CPU agent RAM budget: keep 5 GiB (only Qwen3.5-4B fits with long context) or allow ~8 GiB (Qwen3.5-9B / Gemma 4 E4B fit)?
+- GNOME on the 3090: `gpu_reserved_gib` = 0.5 assumed until the monitor moves to the iGPU.
