@@ -1,0 +1,269 @@
+{
+ "files": {
+  "Qwen3.5-27B-IQ4_XS.gguf": {
+   "dense": 13208385536,
+   "embed_in": 715161600,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 1042944000,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/Qwen3.5-27B-IQ4_XS.gguf"
+  },
+  "Qwen3.5-27B-Q4_K_M.gguf": {
+   "dense": 14971713536,
+   "embed_in": 715161600,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 1042944000,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/Qwen3.5-27B-Q4_K_M.gguf"
+  },
+  "Qwen3.5-27B-Q5_K_M.gguf": {
+   "dense": 17680971776,
+   "embed_in": 874086400,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 1042944000,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/Qwen3.5-27B-Q5_K_M.gguf"
+  },
+  "Qwen3.5-27B-Q6_K.gguf": {
+   "dense": 20357052416,
+   "embed_in": 1042944000,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 1042944000,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/Qwen3.5-27B-Q6_K.gguf"
+  },
+  "Qwen3.5-27B-Q8_0.gguf": {
+   "dense": 25883047936,
+   "embed_in": 1350860800,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 1350860800,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/Qwen3.5-27B-Q8_0.gguf"
+  },
+  "Qwen3.5-27B-UD-Q4_K_XL.gguf": {
+   "dense": 15852025856,
+   "embed_in": 715161600,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 1042944000,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/Qwen3.5-27B-UD-Q4_K_XL.gguf"
+  },
+  "Qwen3.5-35B-A3B-MXFP4_MOE.gguf": {
+   "dense": 1585940992,
+   "embed_in": 540344320,
+   "experts": 18910019584,
+   "mtp": 0,
+   "output_read": 540344320,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF/resolve/main/Qwen3.5-35B-A3B-MXFP4_MOE.gguf"
+  },
+  "Qwen3.5-35B-A3B-Q4_K_M.gguf": {
+   "dense": 1585940992,
+   "embed_in": 540344320,
+   "experts": 19461570560,
+   "mtp": 0,
+   "output_read": 417177600,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF/resolve/main/Qwen3.5-35B-A3B-Q4_K_M.gguf"
+  },
+  "Qwen3.5-35B-A3B-Q5_K_M.gguf": {
+   "dense": 1585940992,
+   "embed_in": 540344320,
+   "experts": 23571988480,
+   "mtp": 0,
+   "output_read": 540344320,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF/resolve/main/Qwen3.5-35B-A3B-Q5_K_M.gguf"
+  },
+  "Qwen3.5-35B-A3B-UD-IQ4_XS.gguf": {
+   "dense": 1585940992,
+   "embed_in": 540344320,
+   "experts": 14931722240,
+   "mtp": 0,
+   "output_read": 417177600,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF/resolve/main/Qwen3.5-35B-A3B-UD-IQ4_XS.gguf"
+  },
+  "Qwen3.5-35B-A3B-UD-Q4_K_L.gguf": {
+   "dense": 1375980032,
+   "embed_in": 349634560,
+   "experts": 18119393280,
+   "mtp": 0,
+   "output_read": 349634560,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF/resolve/main/Qwen3.5-35B-A3B-UD-Q4_K_L.gguf"
+  },
+  "Qwen3.5-4B-Q4_K_M.gguf": {
+   "dense": 2208497664,
+   "embed_in": 521472000,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 521472000,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf"
+  },
+  "Qwen3.5-4B-Q5_K_M.gguf": {
+   "dense": 2611216384,
+   "embed_in": 521472000,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 521472000,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q5_K_M.gguf"
+  },
+  "Qwen3.5-4B-Q6_K.gguf": {
+   "dense": 2993516544,
+   "embed_in": 521472000,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 521472000,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q6_K.gguf"
+  },
+  "Qwen3.5-4B-Q8_0.gguf": {
+   "dense": 3796004864,
+   "embed_in": 675430400,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 675430400,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q8_0.gguf"
+  },
+  "Qwen3.5-9B-IQ4_XS.gguf": {
+   "dense": 3751200768,
+   "embed_in": 572129280,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 834355200,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-IQ4_XS.gguf"
+  },
+  "Qwen3.5-9B-Q4_K_M.gguf": {
+   "dense": 4263069696,
+   "embed_in": 572129280,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 834355200,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf"
+  },
+  "Qwen3.5-9B-Q5_K_M.gguf": {
+   "dense": 5033248768,
+   "embed_in": 699269120,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 834355200,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q5_K_M.gguf"
+  },
+  "Qwen3.5-9B-Q6_K.gguf": {
+   "dense": 5778622464,
+   "embed_in": 834355200,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 834355200,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q6_K.gguf"
+  },
+  "Qwen3.5-9B-Q8_0.gguf": {
+   "dense": 7355156480,
+   "embed_in": 1080688640,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 1080688640,
+   "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q8_0.gguf"
+  },
+  "gemma-4-26B-A4B-it-MXFP4_MOE.gguf": {
+   "dense": 1794326648,
+   "embed_in": 784334848,
+   "experts": 13956561920,
+   "mtp": 0,
+   "output_read": 784334848,
+   "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-MXFP4_MOE.gguf"
+  },
+  "gemma-4-26B-A4B-it-Q8_0.gguf": {
+   "dense": 1794326648,
+   "embed_in": 784334848,
+   "experts": 24265374720,
+   "mtp": 0,
+   "output_read": 784334848,
+   "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-Q8_0.gguf"
+  },
+  "gemma-4-26B-A4B-it-UD-IQ4_XS.gguf": {
+   "dense": 1794326648,
+   "embed_in": 784334848,
+   "experts": 11002690560,
+   "mtp": 0,
+   "output_read": 784334848,
+   "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-IQ4_XS.gguf"
+  },
+  "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf": {
+   "dense": 1794326648,
+   "embed_in": 784334848,
+   "experts": 14353054720,
+   "mtp": 0,
+   "output_read": 784334848,
+   "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf"
+  },
+  "gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf": {
+   "dense": 1794326648,
+   "embed_in": 784334848,
+   "experts": 14416493568,
+   "mtp": 0,
+   "output_read": 784334848,
+   "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf"
+  },
+  "gemma-4-26B-A4B-it-UD-Q5_K_M.gguf": {
+   "dense": 1794326648,
+   "embed_in": 784334848,
+   "experts": 18555878400,
+   "mtp": 0,
+   "output_read": 784334848,
+   "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q5_K_M.gguf"
+  },
+  "gemma-4-26B-A4B-it-UD-Q6_K.gguf": {
+   "dense": 1794326648,
+   "embed_in": 784334848,
+   "experts": 20577991680,
+   "mtp": 0,
+   "output_read": 784334848,
+   "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q6_K.gguf"
+  },
+  "gemma-4-E4B-it-IQ4_XS.gguf": {
+   "dense": 2384332968,
+   "embed_in": 2315255808,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 377487360,
+   "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-IQ4_XS.gguf"
+  },
+  "gemma-4-E4B-it-Q4_K_M.gguf": {
+   "dense": 2646087848,
+   "embed_in": 2315255808,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 377487360,
+   "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf"
+  },
+  "gemma-4-E4B-it-Q5_K_M.gguf": {
+   "dense": 3066828968,
+   "embed_in": 2399141888,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 461373440,
+   "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q5_K_M.gguf"
+  },
+  "gemma-4-E4B-it-Q6_K.gguf": {
+   "dense": 3513866408,
+   "embed_in": 3545235456,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 550502400,
+   "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q6_K.gguf"
+  },
+  "gemma-4-E4B-it-Q8_0.gguf": {
+   "dense": 4469360808,
+   "embed_in": 3707764736,
+   "experts": 0,
+   "mtp": 0,
+   "output_read": 713031680,
+   "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q8_0.gguf"
+  },
+  "gpt-oss-20b-MXFP4.gguf": {
+   "dense": 687012096,
+   "embed_in": 615329280,
+   "experts": 10178887680,
+   "mtp": 0,
+   "output_read": 615329280,
+   "url": "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf"
+  }
+ },
+ "note": "Generated by `python -m sim.gguf_header --update` from GGUF headers (no weights read)."
+}

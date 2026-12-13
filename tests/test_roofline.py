@@ -5,7 +5,7 @@ import pytest
 from sim.models import ARCHS
 from sim.quants import get
 from sim.roofline import (STOCK, Hardware, Scenario, calibrate_efficiency, expected_unique_experts,
-                          kv_read_bytes_per_seq, predict, weight_split)
+                          kv_read_bytes_per_seq, predict, weight_read_bytes)
 from sim.assumptions import bw_factor_for_power_cap
 
 IDEAL = Hardware("ideal 100 GB/s", 100.0, 1.0, 1e6, 1.0)  # huge compute -> always memory-bound
@@ -18,22 +18,29 @@ def test_expected_unique_experts_limits():
     assert expected_unique_experts(0, 0, 4) == 0
 
 
-def test_dense_model_bytes_equal_file_share_at_batch_1():
-    # Qwen3.5-4B is dense with tied embeddings: every stored parameter is read each token
-    a, q = ARCHS["qwen3.5-4b"], get("qwen3.5-4b", "Q4_K_M")
+def test_dense_model_reads_whole_file_except_input_embedding():
+    # Qwen3.5-27B is dense and untied: all tensors except token_embd are read each token
+    a, q = ARCHS["qwen3.5-27b"], get("qwen3.5-27b", "Q4_K_M")
+    t = q.tensors
+    assert t.experts == 0
+    assert weight_read_bytes(a, q, 1) == t.dense + t.output_read
+    assert q.size_bytes - (t.dense + t.output_read + t.embed_in) < 12e6  # rest is the header
     p = predict(a, q, "f16", fill=0, hw=IDEAL)
-    state = 2 * 24 * a.linear_state_bytes
-    assert p.bytes_per_step == pytest.approx(q.size_bytes + state)
-    assert p.tps_per_slot == pytest.approx(100e9 / (q.size_bytes + state))
+    state = 2 * 48 * a.linear_state_bytes
+    assert p.tps_per_slot == pytest.approx(100e9 / (t.dense + t.output_read + state))
 
 
-def test_mxfp4_split_puts_rest_of_file_in_dense_tensors():
+def test_moe_reads_top_k_share_of_experts_at_batch_1():
     a, q = ARCHS["gpt-oss-20b"], get("gpt-oss-20b", "MXFP4")
-    s = weight_split(a, q)
-    assert s.expert == 4.25 / 8
-    total = a.params_experts_total * s.expert + (a.params_total - a.params_experts_total) * s.dense
-    assert total == pytest.approx(q.size_bytes)
-    assert 0.9 < s.dense < 1.2  # non-expert tensors ~8-9 bits (q8_0/bf16 mix)
+    t = q.tensors
+    assert weight_read_bytes(a, q, 1) == pytest.approx(t.dense + t.output_read + t.experts * 4 / 32)
+    # all 32 experts at a very large batch
+    assert weight_read_bytes(a, q, 10_000) == pytest.approx(t.dense + t.output_read + t.experts)
+
+
+def test_tied_output_head_reads_token_embedding():
+    q = get("qwen3.5-4b", "Q4_K_M")  # tie_word_embeddings = true: no output.weight in file
+    assert q.tensors.output_read > 0
 
 
 def test_kv_read_grows_with_fill_only_for_full_layers():

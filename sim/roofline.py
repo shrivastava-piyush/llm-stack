@@ -1,6 +1,7 @@
 """Roofline decode-speed model: tokens/s ~ usable bandwidth / bytes read per token.
 
-One decode step serves `batch` parallel slots (one new token each). It reads:
+One decode step serves `batch` parallel slots (one new token each). It reads
+(weight bytes per tensor group are exact, from the GGUF headers):
 - dense weights (attention, dense MLP, shared experts, router, output head) once;
 - routed experts: for a batch, the EXPECTED number of distinct experts per layer
   under uniform independent routing, E * (1 - (1 - k/E)^B). This is a closed-form
@@ -75,26 +76,6 @@ GPU_SCENARIOS = (
 )
 
 
-@dataclass(frozen=True)
-class WeightSplit:
-    """Bytes per parameter for dense and expert tensors of one GGUF file."""
-
-    dense: float
-    expert: float
-
-
-def weight_split(arch: Arch, q: QuantFile) -> WeightSplit:
-    if q.expert_bpw is not None and arch.n_experts:
-        expert = q.expert_bpw / 8
-        rest_params = arch.params_total - arch.params_experts_total
-        dense = (q.size_bytes - arch.params_experts_total * expert) / rest_params
-        if dense <= 0:
-            raise ValueError(f"{q.quant}: file too small for {q.expert_bpw} bpw experts")
-        return WeightSplit(dense, expert)
-    uniform = q.size_bytes / arch.params_total  # ESTIMATE: uniform bits/weight
-    return WeightSplit(uniform, uniform)
-
-
 def expected_unique_experts(n_experts: int, top_k: int, batch: int) -> float:
     if n_experts == 0:
         return 0.0
@@ -109,10 +90,13 @@ def kv_read_bytes_per_seq(arch: Arch, kv: str, fill: int, k_eq_v_shares_cache: b
 
 
 def weight_read_bytes(arch: Arch, q: QuantFile, batch: int) -> float:
-    s = weight_split(arch, q)
-    dense = (arch.params_dense + arch.params_output) * s.dense
-    experts = arch.moe_layers * expected_unique_experts(arch.n_experts, arch.top_k, batch) * arch.params_expert_each * s.expert
-    return dense + experts
+    """Weight bytes read per decode step, from the file's exact tensor-group sizes."""
+    t = q.tensors
+    experts = 0.0
+    if arch.n_experts:
+        share = expected_unique_experts(arch.n_experts, arch.top_k, batch) / arch.n_experts
+        experts = t.experts * share
+    return t.dense + t.output_read + experts
 
 
 def flops_per_step(arch: Arch, fill: int, batch: int) -> float:

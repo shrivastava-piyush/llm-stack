@@ -8,7 +8,7 @@ total = weights + full-attention KV + sliding-window KV + linear-attention state
 - sliding-window KV: per slot, min(ctx, window + n_ubatch) tokens (ESTIMATE of
   llama.cpp's non-"--swa-full" cache size).
 - linear attention (Gated DeltaNet): fixed f32 state per layer per slot.
-- overhead: CUDA context + compute buffers + logits buffer (ESTIMATES, see
+- overhead: CUDA context + compute buffers (ESTIMATES, see
   sim/assumptions.py).
 
 Bytes per KV element come from ggml's block formats (exact): f16 = 2,
@@ -47,11 +47,11 @@ def swa_tokens_per_slot(arch: Arch, ctx: int) -> int:
     return min(ctx, arch.swa_window + int(value("n_ubatch")))
 
 
-def default_overhead_bytes(arch: Arch, device: str) -> float:
-    """ESTIMATE: fixed runtime overhead + logits buffer (n_ubatch x vocab x f32)."""
-    logits = value("n_ubatch") * arch.vocab * 4
-    fixed = value("compute_fixed_gib") + (value("cuda_context_gib") if device == "gpu" else value("cpu_process_gib"))
-    return fixed * GIB + logits
+def default_overhead_bytes(device: str) -> float:
+    """ESTIMATE: runtime overhead (CUDA context + compute buffers, or CPU process + buffers)."""
+    if device == "gpu":
+        return (value("cuda_context_gib") + value("gpu_compute_buffer_gib")) * GIB
+    return (value("cpu_process_gib") + value("cpu_compute_buffer_gib")) * GIB
 
 
 def budget_bytes(device: str, budget_gib: float | None = None) -> float:
@@ -97,7 +97,7 @@ def memory(
         kv_full=ctx * slots * full_kv_bytes_per_token(arch, kv, k_eq_v_shares_cache),
         kv_swa=swa_tokens_per_slot(arch, ctx) * slots * swa_kv_bytes_per_token(arch, kv),
         linear_state=float(arch.linear_layers * arch.linear_state_bytes * slots),
-        overhead=default_overhead_bytes(arch, device) if overhead_bytes is None else overhead_bytes,
+        overhead=default_overhead_bytes(device) if overhead_bytes is None else overhead_bytes,
     )
 
 
