@@ -217,6 +217,7 @@ class Arch:
     hidden: int
     vocab: int
     tied: bool  # output head shares the input embedding tensor
+    n_heads: int  # query heads (attention FLOPs)
     # layers that own a KV cache / state (shared-KV layers excluded)
     full_layers: int
     swa_layers: int
@@ -349,6 +350,7 @@ def build_arch(key: str) -> Arch:
         hidden=h,
         vocab=V,
         tied=tied,
+        n_heads=c["num_attention_heads"],
         full_layers=own_cache.count("full_attention"),
         swa_layers=own_cache.count("sliding_attention"),
         linear_layers=own_cache.count("linear_attention"),
