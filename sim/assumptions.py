@@ -23,7 +23,7 @@ ASSUMPTIONS: dict[str, tuple[float, str, str]] = {
     "cpu_ram_budget_alt_gib": (8.0, "GiB", "alternative to compare: ~25 GiB of 30 is free today"),
     # ---- bandwidth / compute (roofline.py) ----
     "gpu_peak_bw_gbs": (936.2, "GB/s", "spec: 19.5 Gbps x 384 bit / 8"),
-    "gpu_bw_efficiency": (0.60, "fraction", "estimate: usable share of peak bandwidth in llama.cpp decode; CALIBRATE"),
+    "gpu_bw_efficiency": (0.34, "fraction", "FITTED 2026-12-13 (sim/calibrate.py): gpt-oss-20b MXFP4, 200 W cap, q8 KV, depth 0-16K, rms err 13.5%; one model only, cap factor 0.92 assumed"),
     "gpu_peak_tflops": (71.0, "TFLOPS", "spec: FP16 tensor with FP32 accumulate, dense"),
     "gpu_compute_efficiency": (0.40, "fraction", "estimate; only matters at large batch"),
     "cpu_peak_bw_gbs": (76.8, "GB/s", "spec: DDR5-4800 x 2 channels x 8 bytes"),

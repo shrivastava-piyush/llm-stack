@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pytest
 
-from sim.calibrate import BenchRow, bench_args, fit, parse_bench_json, quant_for_file
+from sim.calibrate import BenchRow, bench_args, fit, is_complete, parse_bench_json, quant_for_file
 from sim.hardware import this_pc_gpus
 from sim.models import ARCHS
 from sim.quants import get
@@ -74,3 +74,11 @@ def test_fit_ignores_prompt_rows_and_needs_decode():
         fit(prompt_only, pool)
     cal = fit(prompt_only + rows_from_truth(0.6, 1.0, pool), pool)
     assert len(cal.points) == 6
+
+
+def test_is_complete_skips_partial_downloads(tmp_path):
+    f = tmp_path / Q.filename
+    assert not is_complete(f, Q)
+    f.write_bytes(b"x" * 10)
+    assert not is_complete(f, Q)
+    assert is_complete(f, replace(Q, size_bytes=10))

@@ -90,6 +90,11 @@ def quant_for_file(filename: str) -> QuantFile:
     raise KeyError(f"{filename} is not in sim/quants.py")
 
 
+def is_complete(path: Path, q: QuantFile) -> bool:
+    """True if the file exists and has its full size (skips downloads still in progress)."""
+    return path.exists() and path.stat().st_size == q.size_bytes
+
+
 def bench_args(binary: Path, model: Path, kv: str, gpu: bool, threads: int,
                depths: tuple[int, ...] = DEPTHS, n_gen: int = N_GEN, reps: int = 3) -> list[str]:
     if kv not in KV_BYTES_PER_ELEM:
@@ -155,7 +160,7 @@ def main(argv: list[str] | None = None) -> None:
     else:
         for q in QUANTS:
             path = MODELS_DIR / q.filename
-            if path.exists() and ARCHS[q.model].target == a.device:
+            if is_complete(path, q) and ARCHS[q.model].target == a.device:
                 print(f"bench {q.filename} ({a.device}, KV {a.kv}) ...", flush=True)
                 rows += run_bench(path, a.kv, gpu)
     print(table(fit(rows, pool, bw_factor_for_power_cap(a.power_cap) if gpu else 1.0)))

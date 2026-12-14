@@ -64,7 +64,15 @@
   every local call is audited in `~/llm-data/audit.db`. Next: `submit_job` / `job_status` on a SQLite job queue (hub).
 - 2026-12-13: `sim/calibrate.py` ready; runs once the models are downloaded.
 
+- 2026-12-13: first real measurement. gpt-oss-20b MXFP4 on the 3090 at 200 W, q8 KV: 127 / 115 / 87 tok/s at
+  depth 0 / 4K / 16K; SM clock pulled to 765-900 MHz by the cap (memory clock stays 9501 MHz); max 53 C, 200 W.
+  Fitted bw efficiency 0.34 (was a 0.60 guess). Open: (1) speed falls faster with depth than the roofline's KV
+  term predicts (fit err +21% at 16K): attention cost needs its own term; (2) is the 200 W cap compute-bound
+  (low SM clock)? needs one run at a higher cap (owner's sudo) to separate cap loss from efficiency.
+- 2026-12-13: delegation live: llama-server (gpt-oss, 2 x 128K) answers `ask_local`, ~129 tok/s.
+
 ### Blocked on user
+- Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).
 - CPU agent RAM budget: keep 5 GiB (only Qwen3.5-4B fits with long context) or allow ~8 GiB (Qwen3.5-9B / Gemma 4 E4B fit)?
 - GNOME on the 3090 uses 279 MiB today (measured); moving the monitor to the iGPU frees it.
