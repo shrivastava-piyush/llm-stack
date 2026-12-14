@@ -85,7 +85,7 @@
   (no sudo); the worker now waits while the model is loading instead of failing jobs.
 
 ### Blocked on user
-- Switch the hand-started server/worker to the services: `! kill $(pgrep -x llama-server) $(pgrep -f "agent.worker") ; ~/llm-stack/deploy/install-user-units.sh`
+- Switch the hand-started server/worker to the services: `! kill $(pgrep -x llama-server) $(pgrep -f "[a]gent.worker") ; ~/llm-stack/deploy/install-user-units.sh`
   and, to start at boot without logging in, `! sudo loginctl enable-linger $USER`.
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).
