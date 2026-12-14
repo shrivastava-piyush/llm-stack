@@ -57,3 +57,17 @@ def test_run_forever_drains_queue_and_stops(backend, tmp_path):
     t.join(5)
     assert not t.is_alive()
     assert [jobs.get(con, i).status for i in ids] == ["done"] * 3
+
+
+def test_run_forever_leaves_jobs_queued_while_model_down(tmp_path):
+    con = queue(tmp_path)
+    jid = jobs.submit(con, "gpu", "hi")
+    stop = threading.Event()
+    t = threading.Thread(target=run_forever, args=(tmp_path / "jobs.db", DOWN, tmp_path / "audit.db"),
+                         kwargs={"poll_s": 0.05, "stop": stop})
+    t.start()
+    stop.wait(0.3)
+    stop.set()
+    t.join(5)
+    job = jobs.get(con, jid)
+    assert (job.status, job.attempts) == ("queued", 0)

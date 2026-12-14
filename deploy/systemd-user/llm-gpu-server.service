@@ -1,0 +1,12 @@
+[Unit]
+Description=llm-stack GPU agent model (llama-server on 127.0.0.1:8080)
+After=network.target
+
+[Service]
+ExecStart=%h/llm-stack/scripts/serve-gpu.sh
+Restart=on-failure
+RestartSec=15
+# Logs: journalctl --user -u llm-gpu-server
+
+[Install]
+WantedBy=default.target

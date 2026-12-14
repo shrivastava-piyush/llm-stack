@@ -79,6 +79,9 @@ def run_forever(
                 jobs.requeue_stale(con, stale_s)
                 last_requeue = now
 
+            if backend.health() != "ok":  # loading or restarting: don't burn job attempts
+                stop.wait(poll_s)
+                continue
             job_id = run_once(con, backend, audit_con)
             if job_id is None:
                 stop.wait(poll_s)

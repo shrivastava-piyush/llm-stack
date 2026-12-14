@@ -81,7 +81,12 @@
   max 56 C. VRAM at 2 x 256K: llama-server 23362 MiB measured vs 22.67 GiB simulated (sim 0.6% low).
   The GPU agent now serves Qwen3.5-35B (`scripts/serve-gpu.sh` default).
 
+- 2026-12-13: `deploy/systemd-user/` units for the GPU server and worker + `deploy/install-user-units.sh`
+  (no sudo); the worker now waits while the model is loading instead of failing jobs.
+
 ### Blocked on user
+- Switch the hand-started server/worker to the services: `! kill $(pgrep -x llama-server) $(pgrep -f "agent.worker") ; ~/llm-stack/deploy/install-user-units.sh`
+  and, to start at boot without logging in, `! sudo loginctl enable-linger $USER`.
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).
 - CPU agent RAM budget: keep 5 GiB (only Qwen3.5-4B fits with long context) or allow ~8 GiB (Qwen3.5-9B / Gemma 4 E4B fit)?

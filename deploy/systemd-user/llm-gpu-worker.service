@@ -1,0 +1,13 @@
+[Unit]
+Description=llm-stack GPU job worker (runs queued jobs on the GPU model)
+Wants=llm-gpu-server.service
+After=llm-gpu-server.service
+
+[Service]
+WorkingDirectory=%h/llm-stack
+ExecStart=%h/llm-stack/.venv/bin/python -m agent.worker --agent gpu
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target
