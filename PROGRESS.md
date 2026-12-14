@@ -98,6 +98,10 @@
   bandwidth efficiency by exact least squares on step time. GPU rms error 13.1% -> 6.4% (residual is a per-model
   offset, not depth); CPU 11.5% -> 0.5% (3 points, weak). Attention throughput is as run at 200 W.
 
+- 2026-12-13: trial harness slice 1: `trials/stats.py` (Wilson, exact binomial/McNemar/sign/Wilcoxon, Holm,
+  Pareto), drafted by Qwen3.5-35B in 28 s; Claude's hand-value tests caught 2 bugs (Pareto direction reversed;
+  Wilcoxon ranks misaligned with signs for unsorted input). Next: task format + scoring, runner, scorecard.
+
 ### Blocked on user
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).
