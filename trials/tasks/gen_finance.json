@@ -1,0 +1,242 @@
+[
+ {
+  "id": "finance-00",
+  "profile": "finance",
+  "prompt": "The price of a stock was $100 and is now $120. What is the percent change? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 20.0,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-01",
+  "profile": "finance",
+  "prompt": "The price of a stock was $150 and is now $180. What is the percent change? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 20.0,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-02",
+  "profile": "finance",
+  "prompt": "The price of a stock was $200 and is now $240. What is the percent change? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 20.0,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-03",
+  "profile": "finance",
+  "prompt": "The price of a stock was $250 and is now $310. What is the percent change? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 24.0,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-04",
+  "profile": "finance",
+  "prompt": "The price of a stock was $300 and is now $380. What is the percent change? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 26.666666666666668,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-05",
+  "profile": "finance",
+  "prompt": "What is the future value of $1000 invested at 5% annual interest compounded yearly for 1 years? (to the cent)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 1050.0,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "finance-06",
+  "profile": "finance",
+  "prompt": "What is the future value of $2000 invested at 6% annual interest compounded yearly for 2 years? (to the cent)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 2247.2000000000003,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "finance-07",
+  "profile": "finance",
+  "prompt": "What is the future value of $3000 invested at 7% annual interest compounded yearly for 3 years? (to the cent)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 3675.1290000000004,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "finance-08",
+  "profile": "finance",
+  "prompt": "What is the future value of $4000 invested at 8% annual interest compounded yearly for 4 years? (to the cent)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 5441.955840000001,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "finance-09",
+  "profile": "finance",
+  "prompt": "What is the future value of $5000 invested at 9% annual interest compounded yearly for 5 years? (to the cent)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 7693.119774500003,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "finance-10",
+  "profile": "finance",
+  "prompt": "An investment grew from $1000 to $1500 over 3 years. What is the CAGR? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 14.471424255333186,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-11",
+  "profile": "finance",
+  "prompt": "An investment grew from $2000 to $3200 over 4 years. What is the CAGR? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 12.468265038069815,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-12",
+  "profile": "finance",
+  "prompt": "An investment grew from $3000 to $5100 over 5 years. What is the CAGR? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 11.196158593857874,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-13",
+  "profile": "finance",
+  "prompt": "An investment grew from $4000 to $6800 over 6 years. What is the CAGR? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 9.246656329946168,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-14",
+  "profile": "finance",
+  "prompt": "An investment grew from $5000 to $9500 over 7 years. What is the CAGR? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 9.602874164468766,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-15",
+  "profile": "finance",
+  "prompt": "A portfolio has 3 holdings with weights 40%, 35%, 25% and returns 5%, 7%, 9%. What is the weighted return? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 6.7,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-16",
+  "profile": "finance",
+  "prompt": "A portfolio has 3 holdings with weights 30%, 50%, 20% and returns 6%, 8%, 10%. What is the weighted return? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 7.8,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-17",
+  "profile": "finance",
+  "prompt": "A portfolio has 3 holdings with weights 50%, 30%, 20% and returns 4%, 6%, 8%. What is the weighted return? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 5.4,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-18",
+  "profile": "finance",
+  "prompt": "A portfolio has 3 holdings with weights 25%, 25%, 50% and returns 7%, 9%, 11%. What is the weighted return? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 9.5,
+    "tol": 0.0501
+   }
+  }
+ },
+ {
+  "id": "finance-19",
+  "profile": "finance",
+  "prompt": "A portfolio has 3 holdings with weights 60%, 25%, 15% and returns 5%, 7%, 9%. What is the weighted return? (one decimal)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 6.1,
+    "tol": 0.0501
+   }
+  }
+ }
+]

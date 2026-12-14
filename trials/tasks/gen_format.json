@@ -1,0 +1,102 @@
+[
+ {
+  "id": "format-00",
+  "profile": "general",
+  "prompt": "Reply with only the word hello in uppercase.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*HELLO\\.?\\s*$"
+   }
+  }
+ },
+ {
+  "id": "format-01",
+  "profile": "general",
+  "prompt": "Reply with only the word world in uppercase.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*WORLD\\.?\\s*$"
+   }
+  }
+ },
+ {
+  "id": "format-02",
+  "profile": "general",
+  "prompt": "Reply with only the word python in uppercase.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*PYTHON\\.?\\s*$"
+   }
+  }
+ },
+ {
+  "id": "format-03",
+  "profile": "general",
+  "prompt": "Reply with only the word code in uppercase.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*CODE\\.?\\s*$"
+   }
+  }
+ },
+ {
+  "id": "format-04",
+  "profile": "general",
+  "prompt": "Reply with only the word test in uppercase.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*TEST\\.?\\s*$"
+   }
+  }
+ },
+ {
+  "id": "format-05",
+  "profile": "general",
+  "prompt": "Give exactly three comma-separated colors and nothing else.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*\\.?\\s*$"
+   }
+  }
+ },
+ {
+  "id": "format-06",
+  "profile": "general",
+  "prompt": "Give exactly three comma-separated fruits and nothing else.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*\\.?\\s*$"
+   }
+  }
+ },
+ {
+  "id": "format-07",
+  "profile": "general",
+  "prompt": "Give exactly three comma-separated planets and nothing else.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*\\.?\\s*$"
+   }
+  }
+ },
+ {
+  "id": "format-08",
+  "profile": "general",
+  "prompt": "Give exactly three comma-separated metals and nothing else.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*\\.?\\s*$"
+   }
+  }
+ },
+ {
+  "id": "format-09",
+  "profile": "general",
+  "prompt": "Give exactly three comma-separated animals and nothing else.",
+  "expect": {
+   "answer": {
+    "regex": "^\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*,\\s*[A-Za-z]+\\s*\\.?\\s*$"
+   }
+  }
+ }
+]

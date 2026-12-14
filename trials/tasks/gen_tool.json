@@ -1,0 +1,2342 @@
+[
+ {
+  "id": "tool-00",
+  "profile": "finance",
+  "prompt": "What is the EUR/USD exchange rate?",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_fx_rate",
+   "args": {
+    "base": "EUR",
+    "quote": "USD"
+   }
+  }
+ },
+ {
+  "id": "tool-01",
+  "profile": "finance",
+  "prompt": "What is the GBP/USD exchange rate?",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_fx_rate",
+   "args": {
+    "base": "GBP",
+    "quote": "USD"
+   }
+  }
+ },
+ {
+  "id": "tool-02",
+  "profile": "finance",
+  "prompt": "What is the USD/JPY exchange rate?",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_fx_rate",
+   "args": {
+    "base": "USD",
+    "quote": "JPY"
+   }
+  }
+ },
+ {
+  "id": "tool-03",
+  "profile": "finance",
+  "prompt": "What is the EUR/GBP exchange rate?",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_fx_rate",
+   "args": {
+    "base": "EUR",
+    "quote": "GBP"
+   }
+  }
+ },
+ {
+  "id": "tool-04",
+  "profile": "finance",
+  "prompt": "What is the USD/CAD exchange rate?",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_fx_rate",
+   "args": {
+    "base": "USD",
+    "quote": "CAD"
+   }
+  }
+ },
+ {
+  "id": "tool-05",
+  "profile": "finance",
+  "prompt": "Get Apple's closing prices for the last 7 days.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_history",
+   "args": {
+    "ticker": "AAPL",
+    "days": {
+     "number": 7
+    }
+   }
+  }
+ },
+ {
+  "id": "tool-06",
+  "profile": "finance",
+  "prompt": "Get Microsoft's closing prices for the last 14 days.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_history",
+   "args": {
+    "ticker": "MSFT",
+    "days": {
+     "number": 14
+    }
+   }
+  }
+ },
+ {
+  "id": "tool-07",
+  "profile": "finance",
+  "prompt": "Get Google's closing prices for the last 30 days.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_history",
+   "args": {
+    "ticker": {
+     "one_of": [
+      "GOOGL",
+      "GOOG"
+     ]
+    },
+    "days": {
+     "number": 30
+    }
+   }
+  }
+ },
+ {
+  "id": "tool-08",
+  "profile": "finance",
+  "prompt": "Get Amazon's closing prices for the last 60 days.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_history",
+   "args": {
+    "ticker": "AMZN",
+    "days": {
+     "number": 60
+    }
+   }
+  }
+ },
+ {
+  "id": "tool-09",
+  "profile": "finance",
+  "prompt": "Get Tesla's closing prices for the last 90 days.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "tool": "get_history",
+   "args": {
+    "ticker": "TSLA",
+    "days": {
+     "number": 90
+    }
+   }
+  }
+ },
+ {
+  "id": "tool-10",
+  "profile": "general",
+  "prompt": "What is 3 times 7?",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "answer": {
+    "number": 21,
+    "tol": 0.01
+   }
+  }
+ },
+ {
+  "id": "tool-11",
+  "profile": "general",
+  "prompt": "What is 12 times 5?",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "answer": {
+    "number": 60,
+    "tol": 0.01
+   }
+  }
+ },
+ {
+  "id": "tool-12",
+  "profile": "general",
+  "prompt": "What is 8 times 9?",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "answer": {
+    "number": 72,
+    "tol": 0.01
+   }
+  }
+ },
+ {
+  "id": "tool-13",
+  "profile": "general",
+  "prompt": "What is 15 times 4?",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "answer": {
+    "number": 60,
+    "tol": 0.01
+   }
+  }
+ },
+ {
+  "id": "tool-14",
+  "profile": "general",
+  "prompt": "What is 6 times 11?",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "tools": [
+   {
+    "name": "get_price",
+    "description": "Get current price for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "currency": {
+       "type": "string",
+       "enum": [
+        "USD",
+        "EUR"
+       ],
+       "description": "Currency for the price"
+      }
+     },
+     "required": [
+      "ticker",
+      "currency"
+     ]
+    }
+   },
+   {
+    "name": "get_history",
+    "description": "Get historical prices for a ticker",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "ticker": {
+       "type": "string",
+       "description": "Stock ticker symbol"
+      },
+      "days": {
+       "type": "integer",
+       "description": "Number of days of history"
+      }
+     },
+     "required": [
+      "ticker",
+      "days"
+     ]
+    }
+   },
+   {
+    "name": "web_search",
+    "description": "Search the web for information",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Search query"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "Read contents of a file",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "File path to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "run_tests",
+    "description": "Run test suite for a project",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to test directory"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   },
+   {
+    "name": "get_fx_rate",
+    "description": "Get foreign exchange rate between two currencies",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "Base currency code"
+      },
+      "quote": {
+       "type": "string",
+       "description": "Quote currency code"
+      }
+     },
+     "required": [
+      "base",
+      "quote"
+     ]
+    }
+   },
+   {
+    "name": "send_email",
+    "description": "Send an email message",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "to": {
+       "type": "string",
+       "description": "Recipient email address"
+      },
+      "subject": {
+       "type": "string",
+       "description": "Email subject"
+      },
+      "body": {
+       "type": "string",
+       "description": "Email body text"
+      }
+     },
+     "required": [
+      "to",
+      "subject",
+      "body"
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "answer": {
+    "number": 66,
+    "tol": 0.01
+   }
+  }
+ }
+]

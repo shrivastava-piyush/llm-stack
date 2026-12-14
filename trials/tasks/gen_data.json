@@ -1,0 +1,182 @@
+[
+ {
+  "id": "data-00",
+  "profile": "experiment",
+  "prompt": "Find the median of: [10, 20, 30, 40, 50, 60, 70]",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 40,
+    "tol": 0.01
+   }
+  }
+ },
+ {
+  "id": "data-01",
+  "profile": "experiment",
+  "prompt": "Find the median of: [15, 25, 35, 45, 55, 65, 75, 85]",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 50.0,
+    "tol": 0.01
+   }
+  }
+ },
+ {
+  "id": "data-02",
+  "profile": "experiment",
+  "prompt": "Find the median of: [5, 15, 25, 35, 45, 55, 65, 75, 85]",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 45,
+    "tol": 0.01
+   }
+  }
+ },
+ {
+  "id": "data-03",
+  "profile": "experiment",
+  "prompt": "Find the median of: [12, 22, 32, 42, 52, 62, 72]",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 42,
+    "tol": 0.01
+   }
+  }
+ },
+ {
+  "id": "data-04",
+  "profile": "experiment",
+  "prompt": "Find the median of: [8, 18, 28, 38, 48, 58, 68, 78]",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 43.0,
+    "tol": 0.01
+   }
+  }
+ },
+ {
+  "id": "data-05",
+  "profile": "experiment",
+  "prompt": "Calculate the sample standard deviation of: [10, 12, 14, 16, 18, 20, 22] (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 4.320493798938574,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "data-06",
+  "profile": "experiment",
+  "prompt": "Calculate the sample standard deviation of: [5, 10, 15, 20, 25, 30, 35, 40] (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 12.24744871391589,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "data-07",
+  "profile": "experiment",
+  "prompt": "Calculate the sample standard deviation of: [100, 105, 110, 115, 120, 125, 130, 135, 140] (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 13.693063937629153,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "data-08",
+  "profile": "experiment",
+  "prompt": "Calculate the sample standard deviation of: [20, 25, 30, 35, 40, 45, 50, 55] (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 12.24744871391589,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "data-09",
+  "profile": "experiment",
+  "prompt": "Calculate the sample standard deviation of: [15, 20, 25, 30, 35, 40, 45, 50, 55] (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 13.693063937629153,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "data-10",
+  "profile": "experiment",
+  "prompt": "Control: 15/100 conversions. Variant: 20/100 conversions. What is the conversion difference in percentage points? (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 5.0,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "data-11",
+  "profile": "experiment",
+  "prompt": "Control: 25/200 conversions. Variant: 35/200 conversions. What is the conversion difference in percentage points? (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 5.0,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "data-12",
+  "profile": "experiment",
+  "prompt": "Control: 18/150 conversions. Variant: 27/150 conversions. What is the conversion difference in percentage points? (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 6.0,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "data-13",
+  "profile": "experiment",
+  "prompt": "Control: 45/300 conversions. Variant: 60/300 conversions. What is the conversion difference in percentage points? (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 5.0,
+    "tol": 0.0051
+   }
+  }
+ },
+ {
+  "id": "data-14",
+  "profile": "experiment",
+  "prompt": "Control: 30/250 conversions. Variant: 42/250 conversions. What is the conversion difference in percentage points? (2 decimals)",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "expect": {
+   "answer": {
+    "number": 4.800000000000001,
+    "tol": 0.0051
+   }
+  }
+ }
+]
