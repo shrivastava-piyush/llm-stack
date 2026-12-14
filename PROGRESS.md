@@ -103,7 +103,11 @@
   Wilcoxon ranks misaligned with signs for unsorted input). Slice 2: tool calls in `agent/backends.py` (live: both models
   call get_price(AAPL, USD) correctly) and `trials/tasks.py` (task format, matchers, scoring), Qwen draft; Claude
   fixed 2 bugs (first instead of last number; tool name read from the wrong schema level) and cut ~75 lines.
-  Next: runner + scorecard, then a first known-answer task set.
+  Slice 3: `trials/runner.py` (suite runner, scorecard with Wilson CIs, pass bar, run folder in ~/llm-data/trials).
+  Qwen's draft had 5 bugs (task kind, pass-bar lookup, base_url, dict vs Rate, failure truncation): rewritten.
+  Delegation lesson so far: local drafts are good for focused pure functions (stats, worker, queue) and weak for
+  glue code that ties several modules together; give those small specs or write them directly.
+  Next: first known-answer task set (answers checked by code, not by eye).
 
 ### Blocked on user
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
