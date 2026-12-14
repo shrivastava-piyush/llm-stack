@@ -18,6 +18,8 @@ sim/assumptions.py (spec values and marked estimates).
 
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass
 
 from sim.assumptions import value
@@ -36,6 +38,9 @@ class Device:
     bw_efficiency: float
     peak_tflops: float
     compute_efficiency: float
+    # Effective decode-attention throughput (TFLOP/s). Decode attention kernels are latency-bound,
+    # so their time ADDS to the memory time instead of hiding under it. inf = no extra time.
+    attn_tflops: float = math.inf
 
     @property
     def usable_bytes(self) -> float:
@@ -81,13 +86,17 @@ class Pool:
         return tuple(d.usable_bytes / total for d in self.devices)
 
     def step_time(self, nbytes: float, nflops: float, bw_factor: float = 1.0,
-                  compute_factor: float = 1.0) -> tuple[float, str]:
-        """Seconds for one decode step, and whether memory or compute bounds it."""
+                  compute_factor: float = 1.0, attn_flops: float = 0.0) -> tuple[float, str]:
+        """Seconds for one decode step, and whether memory or compute bounds it.
+
+        Per device: max(memory time, matmul compute time) + attention time (additive).
+        """
         t_mem = t_cmp = t = 0.0
         for d, share in zip(self.devices, self.shares):
             m = share * nbytes / (d.peak_bw_gbs * 1e9 * d.bw_efficiency * bw_factor)
             c = share * nflops / (d.peak_tflops * 1e12 * d.compute_efficiency * compute_factor)
-            t += max(m, c)
+            a = share * attn_flops / (d.attn_tflops * 1e12 * compute_factor)
+            t += max(m, c) + a
             t_mem += m
             t_cmp += c
         t += (self.n - 1) * self.hop_latency_s
@@ -100,7 +109,7 @@ def rtx3090(reserved_gib: float | None = None) -> Device:
         value("gpu_reserved_gib") if reserved_gib is None else reserved_gib,
         value("cuda_context_gib") + value("gpu_compute_buffer_gib"),
         value("gpu_peak_bw_gbs"), value("gpu_bw_efficiency"),
-        value("gpu_peak_tflops"), value("gpu_compute_efficiency"))
+        value("gpu_peak_tflops"), value("gpu_compute_efficiency"), value("gpu_attn_tflops"))
 
 
 def cpu_8core(ram_budget_gib: float | None = None) -> Device:
@@ -109,7 +118,7 @@ def cpu_8core(ram_budget_gib: float | None = None) -> Device:
         value("cpu_ram_budget_gib") if ram_budget_gib is None else ram_budget_gib, 0.0,
         value("cpu_process_gib") + value("cpu_compute_buffer_gib"),
         value("cpu_peak_bw_gbs"), value("cpu_bw_efficiency"),
-        value("cpu_peak_tflops"), value("cpu_compute_efficiency"))
+        value("cpu_peak_tflops"), value("cpu_compute_efficiency"), value("cpu_attn_tflops"))
 
 
 def this_pc_gpus(n: int = 1) -> Pool:

@@ -23,13 +23,15 @@ ASSUMPTIONS: dict[str, tuple[float, str, str]] = {
     "cpu_ram_budget_alt_gib": (8.0, "GiB", "alternative to compare: ~25 GiB of 30 is free today"),
     # ---- bandwidth / compute (roofline.py) ----
     "gpu_peak_bw_gbs": (936.2, "GB/s", "spec: 19.5 Gbps x 384 bit / 8"),
-    "gpu_bw_efficiency": (0.356, "fraction", "FITTED 2026-12-13 (sim/calibrate.py): gpt-oss-20b MXFP4 + Qwen3.5-35B-A3B UD-IQ4_XS, 200 W cap, q8 KV, depth 0-16K, rms err 13.1%; cap factor 0.92 assumed"),
+    "gpu_bw_efficiency": (0.391, "fraction", "FITTED 2026-12-13 with gpu_attn_tflops (sim/calibrate.py): gpt-oss-20b + Qwen3.5-35B-A3B, 200 W, q8 KV, depth 0-16K, rms 6.4%; cap factor 0.92 assumed"),
     "gpu_peak_tflops": (71.0, "TFLOPS", "spec: FP16 tensor with FP32 accumulate, dense"),
     "gpu_compute_efficiency": (0.40, "fraction", "estimate; only matters at large batch"),
+    "gpu_attn_tflops": (1.26, "TFLOP/s", "FITTED 2026-12-13 jointly with gpu_bw_efficiency; as run at the 200 W cap (SM 675-900 MHz), not rescaled for other caps"),
     "cpu_peak_bw_gbs": (76.8, "GB/s", "spec: DDR5-4800 x 2 channels x 8 bytes"),
-    "cpu_bw_efficiency": (0.532, "fraction", "FITTED 2026-12-13 (sim/calibrate.py): Qwen3.5-4B Q4_K_M, 8 threads, q8 KV, depth 0-16K, rms err 11.5%"),
+    "cpu_bw_efficiency": (0.586, "fraction", "FITTED 2026-12-13 with cpu_attn_tflops: Qwen3.5-4B Q4_K_M, 8 threads, q8 KV, depth 0-16K, rms 0.5% (3 points, 2 params: weak check)"),
     "cpu_peak_tflops": (2.2, "TFLOPS", "estimate: 8 Zen 5 cores x ~4.3 GHz x 64 FP32 FLOP/cycle (AVX-512)"),
     "cpu_compute_efficiency": (0.30, "fraction", "estimate"),
+    "cpu_attn_tflops": (0.11, "TFLOP/s", "FITTED 2026-12-13 jointly with cpu_bw_efficiency (one model only)"),
     # power cap -> fraction of bandwidth still delivered (memory-bound decode). CALIBRATE.
     "bw_factor_at_420w": (1.00, "fraction", "estimate: stock limit"),
     "bw_factor_at_300w": (1.00, "fraction", "estimate: decode draws < 300 W, cap does not bind"),

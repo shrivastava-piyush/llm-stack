@@ -127,7 +127,7 @@ def sources_table() -> list[str]:
 
 
 CALIBRATION_TODO = [
-    "GPU bandwidth efficiency: llama-bench tg128 at 3-5 configs (batch 1, short context) -> `roofline.calibrate_efficiency`.",
+    "GPU/CPU bandwidth efficiency + attention throughput: `python -m sim.calibrate` (llama-bench decode at depth 0/4K/16K); add models as they are downloaded.",
     "CPU bandwidth efficiency: same on CPU with 8 threads (one CCD may cap reads below 76.8 GB/s).",
     "Power-cap curve and SM-clock lock: tok/s and watts at 420/250/200/150 W and at locked clocks.",
     "Real memory use: llama-server load logs (KV, compute buffers) vs. this model; especially the overhead estimate, "

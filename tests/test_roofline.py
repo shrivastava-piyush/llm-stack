@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 """Roofline speed model against hand-checked numbers."""
 
 import pytest
@@ -5,7 +7,7 @@ import pytest
 from sim.models import ARCHS
 from sim.quants import get
 from sim.hardware import Device, Pool
-from sim.roofline import (STOCK, Scenario, calibrate_efficiency, expected_unique_experts,
+from sim.roofline import (STOCK, Scenario, calibrate, attention_flops, expected_unique_experts,
                           kv_read_bytes_per_seq, predict, weight_read_bytes)
 from sim.assumptions import bw_factor_for_power_cap
 
@@ -84,10 +86,29 @@ def test_power_cap_curve_interpolates_and_scales_speed():
     assert sm_lock.tps_per_slot == pytest.approx(base.tps_per_slot)  # memory-bound: SM clock irrelevant
 
 
-def test_calibrate_efficiency_recovers_exact_value():
+def test_calibrate_recovers_exact_values():
+    """1/tps = b / (0.55 * 936e9) + f / 3e12  ->  (0.55, 3.0)."""
     d = Device("x", "gpu", 24, 0, 0, 936.0, 0.6, 71, 0.4)
-    meas = [(b, 0.55 * 936e9 / b) for b in (2e9, 5e9, 16e9)]
-    assert calibrate_efficiency(meas, d) == pytest.approx(0.55)
+    pts = [(b, f) for b, f in ((2e9, 0.0), (5e9, 1e10), (16e9, 4e10), (8e9, 2e11))]
+    meas = [(b, f, 1 / (b / (0.55 * 936e9) + f / 3e12)) for b, f in pts]
+    eff, attn = calibrate(meas, d)
+    assert eff == pytest.approx(0.55) and attn == pytest.approx(3.0)
+    eff_capped, _ = calibrate([(b, f, t * 0.9) for b, f, t in meas], d, bw_factor=0.9)
+    assert eff_capped == pytest.approx(0.55, rel=1e-6)
+
+
+def test_calibrate_without_attention_work_is_bandwidth_only():
+    d = Device("x", "gpu", 24, 0, 0, 936.0, 0.6, 71, 0.4)
+    eff, attn = calibrate([(b, 0.0, 0.5 * 936e9 / b) for b in (2e9, 8e9)], d)
+    assert eff == pytest.approx(0.5) and attn == float("inf")
+
+
+def test_attention_time_is_additive_and_grows_with_fill():
+    a, q = ARCHS["gpt-oss-20b"], get("gpt-oss-20b", "MXFP4")
+    slow_attn = Pool((replace(dev(100.0), attn_tflops=1.0),))  # same as IDEAL but slow attention
+    t0 = predict(a, q, "q8_0", 16384, 1, IDEAL).step_s
+    t1 = predict(a, q, "q8_0", 16384, 1, slow_attn).step_s
+    assert t1 - t0 == pytest.approx(attention_flops(a, 16384, 1) / 1e12)
 
 
 def test_n_identical_gpus_layer_split_same_speed_minus_hops():

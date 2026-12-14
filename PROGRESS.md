@@ -94,6 +94,10 @@
   CPU server (Qwen3.5-4B, 1 x 96K, 4.7 GiB sim, Nice 10, MemoryMax 6G) + worker. CPU thinking off (it used the
   whole max_tokens and returned nothing); GPU thinking capped at 2048 tokens; empty replies now fail the job.
 
+- 2026-12-13: roofline gained an additive decode-attention term (latency-bound kernels), fitted jointly with
+  bandwidth efficiency by exact least squares on step time. GPU rms error 13.1% -> 6.4% (residual is a per-model
+  offset, not depth); CPU 11.5% -> 0.5% (3 points, weak). Attention throughput is as run at 200 W.
+
 ### Blocked on user
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).

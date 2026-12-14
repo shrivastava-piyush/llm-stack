@@ -1,8 +1,8 @@
 """Calibrate the roofline's bandwidth efficiency from real llama-bench decode runs.
 
 Flow: run llama-bench (batch 1, decode only, a few context depths) on the downloaded GGUF files,
-keep the raw JSON in ~/llm-data/sim/bench/, then fit one efficiency per device kind by least squares
-against the roofline's bytes per token. The result is printed, not written into assumptions.py:
+keep the raw JSON in ~/llm-data/sim/bench/, then fit per device kind, by least squares on step time,
+the bandwidth efficiency and the decode-attention throughput (sim/roofline.py `calibrate`). The result is printed, not written into assumptions.py:
 a person reviews the residuals and updates the estimate by hand.
 
 The GPU runs under whatever power cap is set (200 W on this PC). The fit divides out that cap's
@@ -21,7 +21,7 @@ from sim.assumptions import bw_factor_for_power_cap
 from sim.hardware import Pool, this_pc_cpu, this_pc_gpus
 from sim.models import ARCHS
 from sim.quants import QUANTS, QuantFile
-from sim.roofline import calibrate_efficiency, predict, with_efficiency
+from sim.roofline import attention_flops, calibrate, predict, with_efficiency
 from sim.vram import KV_BYTES_PER_ELEM
 
 LLAMA_SRC = Path(os.environ.get("LLAMA_SRC", Path.home() / "llm-data/src/llama.cpp"))
@@ -67,6 +67,7 @@ class Point:
 @dataclass(frozen=True)
 class Calibration:
     bw_efficiency: float  # at stock clocks (cap factor divided out)
+    attn_tflops: float    # decode-attention throughput as run (at the cap in force); inf = no term
     bw_factor: float      # power-cap factor assumed during the runs
     points: tuple[Point, ...]
 
@@ -105,23 +106,23 @@ def bench_args(binary: Path, model: Path, kv: str, gpu: bool, threads: int,
 
 
 def fit(rows: list[BenchRow], pool: Pool, bw_factor: float = 1.0) -> Calibration:
-    """Least-squares bandwidth efficiency over memory-bound decode rows run on `pool`."""
-    used: list[tuple[BenchRow, QuantFile, float]] = []
+    """Least-squares (bandwidth efficiency, attention throughput) over decode rows run on `pool`."""
+    used: list[tuple[BenchRow, QuantFile, float, float]] = []
     for r in rows:
         if not r.is_decode:
             continue
         q = quant_for_file(r.filename)
-        p = predict(ARCHS[q.model], q, r.type_k, r.mean_fill, 1, pool)
+        arch = ARCHS[q.model]
+        p = predict(arch, q, r.type_k, r.mean_fill, 1, pool)
         if p.bound == "memory":
-            used.append((r, q, p.bytes_per_step))
+            used.append((r, q, p.bytes_per_step, attention_flops(arch, r.mean_fill, 1)))
     if not used:
         raise ValueError("no memory-bound decode rows to fit")
-    # Measured tps = eff * bw_factor * peak / bytes: fit eff*bw_factor, then divide out the cap.
-    eff = calibrate_efficiency([(b, r.avg_ts) for r, _, b in used], pool.devices[0]) / bw_factor
-    tuned = with_efficiency(pool, eff * bw_factor)
+    eff, attn = calibrate([(b, f, r.avg_ts) for r, _, b, f in used], pool.devices[0], bw_factor)
+    tuned = with_efficiency(pool, eff * bw_factor, attn)  # as run: cap folded into the efficiency
     points = tuple(Point(r, q, b, predict(ARCHS[q.model], q, r.type_k, r.mean_fill, 1, tuned).tps_per_slot)
-                   for r, q, b in used)
-    return Calibration(eff, bw_factor, points)
+                   for r, q, b, _ in used)
+    return Calibration(eff, attn, bw_factor, points)
 
 
 def run_bench(model: Path, kv: str, gpu: bool) -> list[BenchRow]:
@@ -140,7 +141,7 @@ def table(cal: Calibration) -> str:
         lines.append(f"{p.row.filename:40s} {p.row.type_k:5s} {p.row.mean_fill:6d} "
                      f"{p.row.avg_ts:7.1f} {p.predicted_tps:7.1f} {p.rel_err:+6.1%}")
     lines.append(f"bw efficiency {cal.bw_efficiency:.3f} (stock clocks; cap factor {cal.bw_factor:.2f} "
-                 f"divided out), rms error {cal.rms_rel_err:.1%}")
+                 f"divided out), attention {cal.attn_tflops:.2f} TFLOP/s, rms error {cal.rms_rel_err:.1%}")
     return "\n".join(lines)
 
 
