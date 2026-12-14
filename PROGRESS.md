@@ -135,8 +135,22 @@
 - 2026-12-14: HTTPS for chat: owner enabled tailnet HTTPS certs + operator; `tailscale serve` (tailnet only) ->
   Tuwunel; /.well-known/matrix/client set for Element X discovery. Bot survives Tuwunel restarts.
 
+- 2026-12-14: phone chat confirmed by the owner. Plain messages are a chat (typing, direct reply, last 4 turns);
+  `job:`/`cpu:` prefixes run threaded background jobs.
+
+- 2026-12-14: soak test `trials/soak.py` (plan §9c: no failed calls, no server restart, <= 10% slowdown first vs
+  last 10 min, <= 72 C). 2-min smoke: PASS, ~120 tok/s, 64 C. Note: max_tokens must exceed the reasoning budget
+  (512 gave 15/15 empty replies). 1-hour run on Qwen3.5-35B: (result below when done)
+
+- 2026-12-14: build step 4, slice 1 (design: `docs/step4-design.md`): `tools/` (registry; workspace-confined file
+  tools, Qwen draft + Claude fixes; `python` tool in a Docker sandbox: no network, read-only root, no caps,
+  limits, removed at timeout), `agent/loop.py` (tool loop), jobs `tools` flag + per-job workspace
+  (~/llm-data/jobs/<id>/, input files copied before the job commits), `agent/routing.py` (long inputs never to the
+  CPU agent), `agent/cli.py` (submit/status/list). Test finance job `trials/finance_demo.py` live through CLI ->
+  worker service -> sandbox: CAGR 15.76, max drawdown 12.50, volatility 13.03, all exact, 3 steps (read, python,
+  answer). Next: slice 2 = hub (schedules, timeouts, GPU lease, retry policy); chat `job:` with tools.
+
 ### Blocked on user
-- Phone: sign in to Element X on the iPhone (Tailscale app on) and accept the "llm-stack" invite.
 
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).
