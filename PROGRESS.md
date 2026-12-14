@@ -100,7 +100,10 @@
 
 - 2026-12-13: trial harness slice 1: `trials/stats.py` (Wilson, exact binomial/McNemar/sign/Wilcoxon, Holm,
   Pareto), drafted by Qwen3.5-35B in 28 s; Claude's hand-value tests caught 2 bugs (Pareto direction reversed;
-  Wilcoxon ranks misaligned with signs for unsorted input). Next: task format + scoring, runner, scorecard.
+  Wilcoxon ranks misaligned with signs for unsorted input). Slice 2: tool calls in `agent/backends.py` (live: both models
+  call get_price(AAPL, USD) correctly) and `trials/tasks.py` (task format, matchers, scoring), Qwen draft; Claude
+  fixed 2 bugs (first instead of last number; tool name read from the wrong schema level) and cut ~75 lines.
+  Next: runner + scorecard, then a first known-answer task set.
 
 ### Blocked on user
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
