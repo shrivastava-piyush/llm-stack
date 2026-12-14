@@ -140,7 +140,7 @@
 
 - 2026-12-14: soak test `trials/soak.py` (plan §9c: no failed calls, no server restart, <= 10% slowdown first vs
   last 10 min, <= 72 C). 2-min smoke: PASS, ~120 tok/s, 64 C. Note: max_tokens must exceed the reasoning budget
-  (512 gave 15/15 empty replies). 1-hour run on Qwen3.5-35B: (result below when done)
+  (512 gave 15/15 empty replies). 1-hour run on Qwen3.5-35B at 200 W: PASS: 174 calls, 0 failed, no restart, median 118.7 -> 116.3 tok/s (2.0% slowdown), max 64 C, mean 200 W, 200 Wh, VRAM 23427 MiB. The 90.9 tok/s low was the finance job sharing the GPU mid-run.
 
 - 2026-12-14: build step 4, slice 1 (design: `docs/step4-design.md`): `tools/` (registry; workspace-confined file
   tools, Qwen draft + Claude fixes; `python` tool in a Docker sandbox: no network, read-only root, no caps,
