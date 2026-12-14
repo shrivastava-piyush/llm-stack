@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Block commits that contain secrets. Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+GITLEAKS=$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")
+if [[ ! -x $GITLEAKS ]]; then
+  echo "pre-commit: gitleaks not found; install it (https://github.com/gitleaks/gitleaks) or commit with care." >&2
+  exit 1
+fi
+exec "$GITLEAKS" git --staged --no-banner --redact -v .

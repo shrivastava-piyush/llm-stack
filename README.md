@@ -26,3 +26,12 @@ python3 -m venv .venv && .venv/bin/pip install pytest
 ```
 
 No runtime dependencies beyond the Python 3.11+ standard library.
+
+## Contributing
+
+Enable the secret-scanning hook once per clone (needs [gitleaks](https://github.com/gitleaks/gitleaks)):
+`git config core.hooksPath .githooks`
+
+Root setup for the target PC (build step 1) is in `deploy/root-setup.sh`; read it before running it.
+
+MIT licence.

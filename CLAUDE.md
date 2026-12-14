@@ -1,0 +1,11 @@
+# Working rules for Claude in this repo
+
+- Public repo: commit nothing personal (no IPs, hostnames, Wi-Fi names, emails, usernames in paths; use `$HOME`).
+  Secrets and data live in `~/llm-data/`, never here. The pre-commit hook runs gitleaks.
+- Small focused modules, a test for each, clear commits; finish one item before starting the next.
+- No sudo or system changes from Claude: root steps go in `deploy/` scripts for the owner to run.
+- Deterministic models only (no Monte Carlo); single consumer GPU data only (no datacenter studies).
+- Mark every estimated number as an estimate (`sim/assumptions.py` for the simulator).
+- Senior role: plan and delegate; hand bulk work to the local GPU/CPU agents once they exist (`submit_job`, `ask_local`).
+- Keep `PROGRESS.md` current: done, decisions, open questions, "Blocked on user".
+- Tests: `.venv/bin/pytest`
