@@ -75,11 +75,12 @@ def test_ask_reports_empty_reply(backend, con):
 
 def test_parse_tool_calls_valid_and_invalid():
     body = {**LLAMA_REPLY, "choices": [{"message": {"content": None, "tool_calls": [
-        {"type": "function", "function": {"name": "get_price", "arguments": '{"ticker": "SPY"}'}},
+        {"type": "function", "id": "call_1", "function": {"name": "get_price", "arguments": '{"ticker": "SPY"}'}},
         {"type": "function", "function": {"name": "get_price", "arguments": '{"ticker": '}},
         {"type": "function", "function": {"name": "f", "arguments": '[1, 2]'}}]}}]}
     r = parse_reply(body, 0.1)
-    assert r.tool_calls[0] == ToolCall("get_price", {"ticker": "SPY"}, '{"ticker": "SPY"}')
+    assert r.tool_calls[0] == ToolCall("get_price", {"ticker": "SPY"}, '{"ticker": "SPY"}', "call_1")
+    assert r.tool_calls[1].id == ""
     assert r.tool_calls[1].arguments is None and r.tool_calls[2].arguments is None
     assert r.text == "" and not r.empty
 

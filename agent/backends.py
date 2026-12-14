@@ -34,6 +34,7 @@ class ToolCall:
     name: str
     arguments: dict | None  # None = the model sent arguments that are not a JSON object
     raw_arguments: str
+    id: str = ""  # echoed back as tool_call_id with the tool's result
 
 
 @dataclass(frozen=True)
@@ -77,7 +78,7 @@ def parse_tool_call(call: dict) -> ToolCall:
     except json.JSONDecodeError:
         args = None
     return ToolCall(fn.get("name", ""), args if isinstance(args, dict) else None,
-                    raw if isinstance(raw, str) else json.dumps(raw))
+                    raw if isinstance(raw, str) else json.dumps(raw), call.get("id") or "")
 
 
 def parse_reply(body: dict, latency_s: float) -> Reply:
