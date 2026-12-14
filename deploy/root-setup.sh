@@ -19,6 +19,15 @@ note() { echo -e "\n== $*"; }
 done_() { SUMMARY+=("$*"); echo "   -> $*"; }
 
 note "1/7 packages"
+# NVIDIA Container Toolkit repo (official steps). Repairs an empty list/keyring from an earlier attempt.
+KEYRING=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+LIST=/etc/apt/sources.list.d/nvidia-container-toolkit.list
+if [[ ! -s $KEYRING || ! -s $LIST ]]; then
+  curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --dearmor --yes -o "$KEYRING"
+  curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
+    | sed "s#deb https://#deb [signed-by=$KEYRING] https://#g" > "$LIST"
+  done_ "NVIDIA Container Toolkit apt repo set up"
+fi
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
   nvidia-cuda-toolkit ninja-build ccache nvme-cli sqlite3 nvidia-container-toolkit
