@@ -88,10 +88,11 @@
   fitted cpu bw efficiency 0.532 (was a 0.65 guess). All three models lose speed with depth faster than the
   roofline predicts (+17 to +28% error at 16K): next sim item is an attention-time term, fitted on these runs.
 
+- 2026-12-13: DECIDED (owner): CPU agent RAM budget 5 GiB; CPU model Qwen3.5-4B Q4_K_M.
+
 ### Blocked on user
 - Switch the hand-started server/worker to the services: `! kill $(pgrep -x llama-server) $(pgrep -f "[a]gent.worker") ; ~/llm-stack/deploy/install-user-units.sh`
   and, to start at boot without logging in, `! sudo loginctl enable-linger $USER`.
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).
-- CPU agent RAM budget: keep 5 GiB (only Qwen3.5-4B fits with long context) or allow ~8 GiB (Qwen3.5-9B / Gemma 4 E4B fit)?
 - GNOME on the 3090 uses 279 MiB today (measured); moving the monitor to the iGPU frees it.
