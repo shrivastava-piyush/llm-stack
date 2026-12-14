@@ -119,7 +119,10 @@
   correct up to 1600 lines, off by one from 2000 lines (6 tasks), each reply hitting the 2048-token thinking cap.
   GPU during tool tasks: max 62 C, 192 W, 0.04 Wh per task. First run lost 15 tasks to HTTP 500: the generator
   emitted bare tool schemas; fixed, and Task.from_dict now rejects non-OpenAI tool schemas.
-  Open trial factors: thinking budget (2048 vs 4096+) on long-context accuracy; CPU model on the 94 tasks.
+  CPU Qwen3.5-4B, 94 tasks: 79/94. Short tasks 79/84 (94%; all CAGR tasks wrong, 2 stdev slips; tool calls all
+  valid). Long-context logs from 1200 lines: 900 s timeouts (CPU prompt processing too slow) or over its 96K context.
+  Routing rule for the hub: long documents (> ~20K tokens) go to the GPU model, never the CPU checker.
+  Open trial factors: thinking budget (2048 vs 4096+) on long-context accuracy.
 
 - 2026-12-14: one model-call wrapper `audit.audited_chat` (plan §9b); MCP tools, workers and the trial runner all
   go through it, so every call is in ~/llm-data/audit.db (trials as caller `trial:<name>`).
