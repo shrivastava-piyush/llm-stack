@@ -44,6 +44,12 @@
   GitHub secret scanning + push protection enabled. History scanned (gitleaks + personal-detail search) before the
   first push; the room's dimensions were removed from all commits (home details stay in the private plan).
 
+## Framework for n GPUs — 2026-12-13
+- `sim/hardware.py`: Device + Pool. GPU pools follow llama.cpp's layer split: memory and per-GPU overhead add up,
+  step time = sum of each GPU's share / its bandwidth + one hop per boundary (hop latency is an estimate).
+  vram, roofline, report and thermal (one RC node per GPU) take a pool; CLIs take `--gpus N`. n = 1 results unchanged.
+- Open: row/tensor split (GPUs in parallel) not modelled; layer-granular fit across GPUs ignored (can lose ~1 layer/GPU).
+
 ### Blocked on user
 - Run `sudo bash ~/llm-stack/deploy/root-setup.sh` (CUDA toolkit for the GPU build, power cap, etc.).
 - Calibration runs need 3–5 model downloads (~12–20 GB each): user's go-ahead.

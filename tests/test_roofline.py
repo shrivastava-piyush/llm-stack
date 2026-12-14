@@ -4,11 +4,16 @@ import pytest
 
 from sim.models import ARCHS
 from sim.quants import get
-from sim.roofline import (STOCK, Hardware, Scenario, calibrate_efficiency, expected_unique_experts,
+from sim.hardware import Device, Pool
+from sim.roofline import (STOCK, Scenario, calibrate_efficiency, expected_unique_experts,
                           kv_read_bytes_per_seq, predict, weight_read_bytes)
 from sim.assumptions import bw_factor_for_power_cap
 
-IDEAL = Hardware("ideal 100 GB/s", 100.0, 1.0, 1e6, 1.0)  # huge compute -> always memory-bound
+def dev(bw_gbs: float, tflops: float = 1e6, mem_gib: float = 24.0, name: str = "test") -> Device:
+    return Device(name, "gpu", mem_gib, 0.0, 0.0, bw_gbs, 1.0, tflops, 1.0)
+
+
+IDEAL = Pool((dev(100.0),))  # 100 GB/s, huge compute -> always memory-bound
 
 
 def test_expected_unique_experts_limits():
@@ -25,7 +30,7 @@ def test_dense_model_reads_whole_file_except_input_embedding():
     assert t.experts == 0
     assert weight_read_bytes(a, q, 1) == t.dense + t.output_read
     assert q.size_bytes - (t.dense + t.output_read + t.embed_in) < 12e6  # rest is the header
-    p = predict(a, q, "f16", fill=0, hw=IDEAL)
+    p = predict(a, q, "f16", fill=0, pool=IDEAL)
     state = 2 * 48 * a.linear_state_bytes
     assert p.tps_per_slot == pytest.approx(100e9 / (t.dense + t.output_read + state))
 
@@ -59,7 +64,7 @@ def test_batch_raises_total_but_lowers_per_slot_speed():
 
 
 def test_compute_bound_when_compute_is_tiny():
-    slow = Hardware("slow compute", 1000.0, 1.0, 0.001, 1.0)
+    slow = Pool((dev(1000.0, tflops=0.001),))
     p = predict(ARCHS["qwen3.5-4b"], get("qwen3.5-4b", "Q4_K_M"), "f16", 0, 1, slow)
     assert p.bound == "compute"
     assert p.step_s == pytest.approx(2 * ARCHS["qwen3.5-4b"].params_active / 1e9)
@@ -80,6 +85,27 @@ def test_power_cap_curve_interpolates_and_scales_speed():
 
 
 def test_calibrate_efficiency_recovers_exact_value():
-    hw = Hardware("x", 936.0, 0.6, 71, 0.4)
+    d = Device("x", "gpu", 24, 0, 0, 936.0, 0.6, 71, 0.4)
     meas = [(b, 0.55 * 936e9 / b) for b in (2e9, 5e9, 16e9)]
-    assert calibrate_efficiency(meas, hw) == pytest.approx(0.55)
+    assert calibrate_efficiency(meas, d) == pytest.approx(0.55)
+
+
+def test_n_identical_gpus_layer_split_same_speed_minus_hops():
+    a, q = ARCHS["qwen3.5-27b"], get("qwen3.5-27b", "Q4_K_M")
+    one = predict(a, q, "q8_0", 4096, 1, Pool((dev(100.0),)))
+    three = predict(a, q, "q8_0", 4096, 1, Pool((dev(100.0),) * 3, hop_latency_s=1e-3))
+    assert three.step_s == pytest.approx(one.step_s + 2e-3)
+
+
+def test_mixed_gpus_split_by_memory_and_time_adds_up():
+    a, q = ARCHS["gpt-oss-20b"], get("gpt-oss-20b", "MXFP4")
+    pool = Pool((dev(100.0, mem_gib=24), dev(50.0, mem_gib=12)))
+    assert pool.shares == pytest.approx((2 / 3, 1 / 3))
+    p = predict(a, q, "f16", 0, 1, pool)
+    assert p.step_s == pytest.approx(p.bytes_per_step * (2 / 3 / 100e9 + 1 / 3 / 50e9))
+
+
+def test_power_cap_does_not_apply_to_cpu():
+    cpu = Pool((Device("cpu", "cpu", 8, 0, 0, 100.0, 1.0, 1e6, 1.0),))
+    a, q = ARCHS["qwen3.5-4b"], get("qwen3.5-4b", "Q4_K_M")
+    assert predict(a, q, "q8_0", 4096, 1, cpu, Scenario("cap", 150)).step_s == predict(a, q, "q8_0", 4096, 1, cpu).step_s

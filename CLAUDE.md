@@ -4,7 +4,8 @@
   Secrets and data live in `~/llm-data/`, never here. The pre-commit hook runs gitleaks.
 - Small focused modules, a test for each, clear commits; finish one item before starting the next.
 - No sudo or system changes from Claude: root steps go in `deploy/` scripts for the owner to run.
-- Deterministic models only (no Monte Carlo); single consumer GPU data only (no datacenter studies).
+- Deterministic models only (no Monte Carlo); consumer-GPU data only (no datacenter studies).
+- Design for n consumer GPUs (this PC: n = 1); never hardcode a single GPU.
 - Mark every estimated number as an estimate (`sim/assumptions.py` for the simulator).
 - Senior role: plan and delegate; hand bulk work to the local GPU/CPU agents once they exist (`submit_job`, `ask_local`).
 - Keep `PROGRESS.md` current: done, decisions, open questions, "Blocked on user".

@@ -1,7 +1,7 @@
-"""First-order (RC) thermal model of the GPU and the room. Deterministic.
+"""First-order (RC) thermal model of n GPUs and the room. Deterministic.
 
-    GPU:  C_g dT_g/dt = P_gpu   - (T_g - T_room)  / R_g
-    room: C_r dT_r/dt = P_total - (T_r - T_house) * UA
+    GPU i: C_i dT_i/dt = P_i     - (T_i - T_room)  / R_i      (one node per GPU)
+    room:  C_r dT_r/dt = P_total - (T_r - T_house) * UA
 
 P_total is all electrical power of the PC (it all ends up as heat in the room).
 T_house is the rest of the house, held by central heating. Each step solves
@@ -12,9 +12,10 @@ All parameters are PLACEHOLDERS (sim/assumptions.py) until fitted with
 `fit_first_order` from the auditor's 30 s samples (GPU temp, power, room sensor).
 
 CLI:
-  python -m sim.thermal                     # 24 h scenarios for 150/200/250 W
+  python -m sim.thermal [--gpus N]          # 24 h scenarios for 150/200/250 W per GPU
   python -m sim.thermal --fit samples.csv   # fit R, C from data
-      CSV columns: t_s, p_gpu_w, t_gpu_c, t_room_c [, p_total_w, t_house_c]
+      CSV columns: t_s, t_room_c, and per GPU t_gpu_c, p_gpu_w (one GPU) or
+      t_gpu0_c, p_gpu0_w, t_gpu1_c, p_gpu1_w, ... (n GPUs) [, p_total_w, t_house_c]
 """
 
 from __future__ import annotations
@@ -32,18 +33,23 @@ POWER_MODES_W = (150, 200, 250)
 
 
 @dataclass(frozen=True)
+class GpuNode:
+    r: float  # K/W, GPU core to room air
+    c: float  # J/K
+
+
+@dataclass(frozen=True)
 class ThermalParams:
-    gpu_r: float  # K/W, GPU core to room air
-    gpu_c: float  # J/K
+    gpus: tuple[GpuNode, ...]  # one node per GPU; all heat the same room
     room_ua: float  # W/K, room to rest of house
     room_c: float  # J/K
     t_house: float  # °C
 
     @classmethod
-    def placeholders(cls, door: str = "closed") -> "ThermalParams":
+    def placeholders(cls, door: str = "closed", n_gpus: int = 1) -> "ThermalParams":
         ua = value("room_ua_closed_w_per_k") if door == "closed" else value("room_ua_open_w_per_k")
-        return cls(value("gpu_r_k_per_w"), value("gpu_c_j_per_k"), ua,
-                   value("room_heat_capacity_j_per_k"), value("t_house_c"))
+        node = GpuNode(value("gpu_r_k_per_w"), value("gpu_c_j_per_k"))
+        return cls((node,) * n_gpus, ua, value("room_heat_capacity_j_per_k"), value("t_house_c"))
 
 
 def step_first_order(t: float, t_amb: float, power: float, r: float, c: float, dt: float) -> float:
@@ -55,27 +61,34 @@ def step_first_order(t: float, t_amb: float, power: float, r: float, c: float, d
 @dataclass(frozen=True)
 class Sample:
     t_s: float
-    p_gpu: float
+    p_gpus: tuple[float, ...]
     p_total: float
-    t_gpu: float
+    t_gpus: tuple[float, ...]
     t_room: float
+
+    @property
+    def t_gpu_max(self) -> float:
+        return max(self.t_gpus)
 
 
 PowerFn = Callable[[float], float]  # time in seconds -> watts
 
 
-def simulate(params: ThermalParams, gpu_power: PowerFn, rest_power: PowerFn, duration_s: float,
+def simulate(params: ThermalParams, gpu_powers: Sequence[PowerFn], rest_power: PowerFn, duration_s: float,
              dt: float = 10.0, t_gpu0: float | None = None, t_room0: float | None = None) -> list[Sample]:
+    """gpu_powers: one power function per GPU node, in the order of params.gpus."""
+    if len(gpu_powers) != len(params.gpus):
+        raise ValueError("need one power function per GPU")
     t_room = params.t_house if t_room0 is None else t_room0
-    t_gpu = t_room if t_gpu0 is None else t_gpu0
+    t_gpus = [t_room if t_gpu0 is None else t_gpu0] * len(params.gpus)
     out = []
     n = int(round(duration_s / dt))
     for k in range(n + 1):
         t = k * dt
-        p_gpu = gpu_power(t)
-        p_total = p_gpu + rest_power(t)
-        out.append(Sample(t, p_gpu, p_total, t_gpu, t_room))
-        t_gpu = step_first_order(t_gpu, t_room, p_gpu, params.gpu_r, params.gpu_c, dt)
+        p_gpus = tuple(f(t) for f in gpu_powers)
+        p_total = sum(p_gpus) + rest_power(t)
+        out.append(Sample(t, p_gpus, p_total, tuple(t_gpus), t_room))
+        t_gpus = [step_first_order(tg, t_room, p, g.r, g.c, dt) for tg, p, g in zip(t_gpus, p_gpus, params.gpus)]
         t_room = step_first_order(t_room, params.t_house, p_total, 1 / params.room_ua, params.room_c, dt)
     return out
 
@@ -121,22 +134,37 @@ def fit_first_order(temps: Sequence[float], powers: Sequence[float], ambients: S
     return Fit(r, tau / r, math.sqrt(sum(e * e for e in resid) / n))
 
 
-def fit_from_csv(path: str) -> tuple[Fit, Fit | None]:
-    """Fit the GPU node, and the room node too if p_total_w and t_house_c are present."""
+def gpu_columns(header: Sequence[str]) -> list[tuple[str, str]]:
+    """(temperature, power) column pairs: t_gpu_c/p_gpu_w for one GPU, or t_gpu0_c/p_gpu0_w, t_gpu1_c/... for n."""
+    if "t_gpu_c" in header:
+        return [("t_gpu_c", "p_gpu_w")]
+    pairs, i = [], 0
+    while f"t_gpu{i}_c" in header:
+        pairs.append((f"t_gpu{i}_c", f"p_gpu{i}_w"))
+        i += 1
+    if not pairs:
+        raise ValueError("no GPU columns (t_gpu_c or t_gpu0_c, ...)")
+    return pairs
+
+
+def fit_from_csv(path: str) -> tuple[list[Fit], Fit | None]:
+    """Fit every GPU node, and the room node too if p_total_w and t_house_c are present."""
     with open(path, newline="") as f:
-        rows = list(csv.DictReader(f))
+        reader = csv.DictReader(f)
+        header = reader.fieldnames or []
+        rows = list(reader)
     ts = [float(r["t_s"]) for r in rows]
     dts = {round(b - a, 6) for a, b in zip(ts, ts[1:])}
     if len(dts) != 1:
         raise ValueError("samples must be evenly spaced (resample first)")
     dt = dts.pop()
-    t_gpu = [float(r["t_gpu_c"]) for r in rows]
     t_room = [float(r["t_room_c"]) for r in rows]
-    gpu = fit_first_order(t_gpu, [float(r["p_gpu_w"]) for r in rows], t_room, dt)
+    gpus = [fit_first_order([float(r[tc]) for r in rows], [float(r[pc]) for r in rows], t_room, dt)
+            for tc, pc in gpu_columns(header)]
     room = None  # room R is 1/UA
-    if "p_total_w" in rows[0] and "t_house_c" in rows[0]:
+    if "p_total_w" in header and "t_house_c" in header:
         room = fit_first_order(t_room, [float(r["p_total_w"]) for r in rows], [float(r["t_house_c"]) for r in rows], dt)
-    return gpu, room
+    return gpus, room
 
 
 # ---- 24-hour scenarios ----
@@ -150,7 +178,8 @@ SCHEDULES: dict[str, Callable[[float], bool]] = {
 
 @dataclass(frozen=True)
 class ScenarioResult:
-    power_mode_w: int
+    n_gpus: int
+    power_mode_w: int  # per GPU
     schedule: str
     door: str
     gpu_peak_c: float
@@ -160,8 +189,10 @@ class ScenarioResult:
     hourly_room_c: list[float]
 
 
-def run_scenario(power_mode_w: int, schedule: str, door: str = "closed", dt: float = 10.0) -> ScenarioResult:
-    params = ThermalParams.placeholders(door)
+def run_scenario(power_mode_w: int, schedule: str, door: str = "closed", n_gpus: int = 1,
+                 dt: float = 10.0) -> ScenarioResult:
+    """All n GPUs busy/idle together at the same per-GPU power mode."""
+    params = ThermalParams.placeholders(door, n_gpus)
     busy = SCHEDULES[schedule]
     gpu_busy = min(power_mode_w, value("gpu_uncapped_decode_w"))
 
@@ -171,12 +202,12 @@ def run_scenario(power_mode_w: int, schedule: str, door: str = "closed", dt: flo
     def rest_power(t: float) -> float:
         return value("pc_rest_busy_w") if busy(t / HOURS) else value("pc_rest_idle_w")
 
-    samples = simulate(params, gpu_power, rest_power, 24 * HOURS, dt)
+    samples = simulate(params, [gpu_power] * n_gpus, rest_power, 24 * HOURS, dt)
     per_hour = int(round(HOURS / dt))
     kwh = sum(s.p_total for s in samples[:-1]) * dt / 3.6e6
     return ScenarioResult(
-        power_mode_w, schedule, door,
-        gpu_peak_c=max(s.t_gpu for s in samples),
+        n_gpus, power_mode_w, schedule, door,
+        gpu_peak_c=max(s.t_gpu_max for s in samples),
         room_peak_c=max(s.t_room for s in samples),
         room_rise_k=max(s.t_room for s in samples) - params.t_house,
         kwh_per_day=kwh,
@@ -184,15 +215,15 @@ def run_scenario(power_mode_w: int, schedule: str, door: str = "closed", dt: flo
     )
 
 
-def all_scenarios() -> list[ScenarioResult]:
-    return [run_scenario(w, s, d) for d in ("closed", "open") for s in SCHEDULES for w in POWER_MODES_W]
+def all_scenarios(n_gpus: int = 1) -> list[ScenarioResult]:
+    return [run_scenario(w, s, d, n_gpus) for d in ("closed", "open") for s in SCHEDULES for w in POWER_MODES_W]
 
 
 def scenario_table(results: list[ScenarioResult]) -> list[str]:
-    lines = ["| mode | schedule | door | GPU peak °C | room peak °C | room rise K | kWh/day |",
-             "|---|---|---|---|---|---|---|"]
+    lines = ["| GPUs | mode (per GPU) | schedule | door | hottest GPU °C | room peak °C | room rise K | kWh/day |",
+             "|---|---|---|---|---|---|---|---|"]
     for r in results:
-        lines.append(f"| {r.power_mode_w} W | {r.schedule} | {r.door} | {r.gpu_peak_c:.1f} | "
+        lines.append(f"| {r.n_gpus} | {r.power_mode_w} W | {r.schedule} | {r.door} | {r.gpu_peak_c:.1f} | "
                      f"{r.room_peak_c:.1f} | +{r.room_rise_k:.1f} | {r.kwh_per_day:.2f} |")
     return lines
 
@@ -200,16 +231,18 @@ def scenario_table(results: list[ScenarioResult]) -> list[str]:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="RC thermal model: 24 h scenarios or fit from data")
     ap.add_argument("--fit", metavar="CSV", help="fit R and C from evenly spaced samples")
+    ap.add_argument("--gpus", type=int, default=1, help="number of GPUs in the scenarios")
     a = ap.parse_args(argv)
     if a.fit:
-        gpu, room = fit_from_csv(a.fit)
-        print(f"GPU:  R={gpu.r:.4f} K/W  C={gpu.c:.0f} J/K  tau={gpu.tau_s:.0f} s  rmse={gpu.rmse:.3f} K")
+        gpus, room = fit_from_csv(a.fit)
+        for i, gpu in enumerate(gpus):
+            print(f"GPU{i}: R={gpu.r:.4f} K/W  C={gpu.c:.0f} J/K  tau={gpu.tau_s:.0f} s  rmse={gpu.rmse:.3f} K")
         if room:
             print(f"room: UA={1 / room.r:.1f} W/K  C={room.c:.0f} J/K  tau={room.tau_s / 60:.0f} min  rmse={room.rmse:.3f} K")
         return
     print("24 h thermal scenarios (PLACEHOLDER parameters, house at "
           f"{value('t_house_c'):.0f} °C; fit from measured data before trusting)")
-    print("\n".join(scenario_table(all_scenarios())))
+    print("\n".join(scenario_table(all_scenarios(a.gpus))))
 
 
 if __name__ == "__main__":

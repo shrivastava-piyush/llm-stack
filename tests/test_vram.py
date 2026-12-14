@@ -3,6 +3,7 @@
 import pytest
 
 from sim.models import ARCHS
+from sim.hardware import this_pc_gpus
 from sim.quants import get
 from sim.vram import (GIB, KV_BYTES_PER_ELEM, full_kv_bytes_per_token, max_context, memory,
                       swa_kv_bytes_per_token)
@@ -51,7 +52,7 @@ def test_swa_cache_is_capped_by_context():
 def test_qwen_9b_32k_q8_kv():
     # plan §5: "9B KV ~1.1 GB at 32K" (f16): 32768 x 32 KiB = 1 GiB
     a, q = ARCHS["qwen3.5-9b"], get("qwen3.5-9b", "Q4_K_M")
-    m = memory(a, q, "f16", 32768, 1, device="cpu", overhead_bytes=0)
+    m = memory(a, q, "f16", 32768, 1, overhead_bytes=0)
     assert m.kv_full == GIB
     assert m.linear_state == 24 * a.linear_state_bytes
 
@@ -76,3 +77,13 @@ def test_max_context_capped_at_model_max_and_zero_when_weights_too_big():
     assert max_context(a, get("gpt-oss-20b", "MXFP4"), "f16", 1, 24 * GIB) == 131072
     q8 = get("qwen3.5-27b", "Q8_0")  # 26.6 GiB file
     assert max_context(ARCHS["qwen3.5-27b"], q8, "q4_0", 1, 24 * GIB) == 0
+
+
+def test_n_gpus_add_budget_and_per_gpu_overhead():
+    one, two = this_pc_gpus(1), this_pc_gpus(2)
+    assert two.budget_bytes == one.budget_bytes + 24 * GIB  # second GPU has no desktop reserve
+    assert two.overhead_bytes == 2 * one.overhead_bytes
+    a, q = ARCHS["qwen3.5-27b"], get("qwen3.5-27b", "Q8_0")   # 26.6 GiB: needs two GPUs
+    assert max_context(a, q, "q8_0", 1, pool=one) == 0
+    assert max_context(a, q, "q8_0", 1, pool=two) > 0
+    assert memory(a, q, "q8_0", 4096, 1, two).overhead == two.overhead_bytes

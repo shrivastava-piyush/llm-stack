@@ -8,13 +8,15 @@ total = weights + full-attention KV + sliding-window KV + linear-attention state
 - sliding-window KV: per slot, min(ctx, window + n_ubatch) tokens (ESTIMATE of
   llama.cpp's non-"--swa-full" cache size).
 - linear attention (Gated DeltaNet): fixed f32 state per layer per slot.
-- overhead: CUDA context + compute buffers (ESTIMATES, see
+- overhead: CUDA context + compute buffers on each device (ESTIMATES, see
   sim/assumptions.py).
+Memory budget and overhead are summed over the devices of a Pool (sim/hardware.py),
+so the same code covers 1..n GPUs or the CPU.
 
 Bytes per KV element come from ggml's block formats (exact): f16 = 2,
 q8_0 = 34 bytes / 32 values, q4_0 = 18 bytes / 32 values.
 
-CLI: python -m sim.vram --model qwen3.5-27b --quant Q4_K_M --kv q8_0 --ctx 65536 --slots 2
+CLI: python -m sim.vram --model qwen3.5-27b --quant Q4_K_M --kv q8_0 --ctx 65536 --slots 2 [--gpus N]
 """
 
 from __future__ import annotations
@@ -23,10 +25,10 @@ import argparse
 from dataclasses import dataclass
 
 from sim.assumptions import value
+from sim.hardware import GIB, Pool, default_pool, this_pc_cpu, this_pc_gpus
 from sim.models import ARCHS, Arch
 from sim.quants import QuantFile, get
 
-GIB = 2**30
 KV_BYTES_PER_ELEM = {"f16": 2.0, "q8_0": 34 / 32, "q4_0": 18 / 32}
 CTX_STEP = 256  # llama.cpp pads context to multiples of 256
 
@@ -45,21 +47,6 @@ def swa_tokens_per_slot(arch: Arch, ctx: int) -> int:
     if not arch.swa_layers:
         return 0
     return min(ctx, arch.swa_window + int(value("n_ubatch")))
-
-
-def default_overhead_bytes(device: str) -> float:
-    """ESTIMATE: runtime overhead (CUDA context + compute buffers, or CPU process + buffers)."""
-    if device == "gpu":
-        return (value("cuda_context_gib") + value("gpu_compute_buffer_gib")) * GIB
-    return (value("cpu_process_gib") + value("cpu_compute_buffer_gib")) * GIB
-
-
-def budget_bytes(device: str, budget_gib: float | None = None) -> float:
-    if budget_gib is not None:
-        return budget_gib * GIB
-    if device == "gpu":
-        return (value("gpu_vram_total_gib") - value("gpu_reserved_gib")) * GIB
-    return value("cpu_ram_budget_gib") * GIB
 
 
 @dataclass(frozen=True)
@@ -85,11 +72,12 @@ def memory(
     kv: str,
     ctx: int,
     slots: int = 1,
-    device: str = "gpu",
+    pool: Pool | None = None,
     overhead_bytes: float | None = None,
     k_eq_v_shares_cache: bool = False,
 ) -> MemBreakdown:
-    """Memory for `slots` parallel sequences of `ctx` tokens each."""
+    """Memory for `slots` parallel sequences of `ctx` tokens each, summed over the pool's devices."""
+    pool = pool or default_pool(arch.target)
     if ctx < 1 or slots < 1:
         raise ValueError("ctx and slots must be >= 1")
     return MemBreakdown(
@@ -97,7 +85,7 @@ def memory(
         kv_full=ctx * slots * full_kv_bytes_per_token(arch, kv, k_eq_v_shares_cache),
         kv_swa=swa_tokens_per_slot(arch, ctx) * slots * swa_kv_bytes_per_token(arch, kv),
         linear_state=float(arch.linear_layers * arch.linear_state_bytes * slots),
-        overhead=default_overhead_bytes(device) if overhead_bytes is None else overhead_bytes,
+        overhead=pool.overhead_bytes if overhead_bytes is None else overhead_bytes,
     )
 
 
@@ -106,15 +94,21 @@ def max_context(
     qfile: QuantFile,
     kv: str,
     slots: int,
-    budget: float,
-    device: str = "gpu",
+    budget: float | None = None,
+    pool: Pool | None = None,
     overhead_bytes: float | None = None,
     k_eq_v_shares_cache: bool = False,
 ) -> int:
-    """Largest per-slot context (multiple of CTX_STEP, <= model max) that fits; 0 if none."""
+    """Largest per-slot context (multiple of CTX_STEP, <= model max) that fits; 0 if none.
+
+    budget defaults to the pool's usable memory. Layer-granular splitting across
+    GPUs is ignored (ESTIMATE: real fit can lose up to one layer per GPU).
+    """
+    pool = pool or default_pool(arch.target)
+    budget = pool.budget_bytes if budget is None else budget
 
     def fits(ctx: int) -> bool:
-        return memory(arch, qfile, kv, ctx, slots, device, overhead_bytes, k_eq_v_shares_cache).total <= budget
+        return memory(arch, qfile, kv, ctx, slots, pool, overhead_bytes, k_eq_v_shares_cache).total <= budget
 
     lo, hi = 0, arch.max_ctx // CTX_STEP  # search in units of CTX_STEP
     if not fits(CTX_STEP):
@@ -128,6 +122,10 @@ def max_context(
     return lo * CTX_STEP
 
 
+def pool_for(kind: str, n_gpus: int = 1, ram_budget_gib: float | None = None) -> Pool:
+    return this_pc_gpus(n_gpus) if kind == "gpu" else this_pc_cpu(ram_budget_gib)
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="VRAM/RAM fit for one config")
     ap.add_argument("--model", required=True, choices=sorted(ARCHS))
@@ -136,22 +134,22 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--ctx", type=int, default=32768, help="context per slot")
     ap.add_argument("--slots", type=int, default=1)
     ap.add_argument("--device", choices=["gpu", "cpu"], help="default: model's planned target")
-    ap.add_argument("--budget-gib", type=float, help="default: 24 GiB minus reserve (gpu) / RAM budget (cpu)")
+    ap.add_argument("--gpus", type=int, default=1, help="number of GPUs (layer split)")
+    ap.add_argument("--ram-gib", type=float, help="CPU RAM budget (default from assumptions)")
     ap.add_argument("--overhead-gib", type=float, help="override the estimated runtime overhead")
     a = ap.parse_args(argv)
 
     arch = ARCHS[a.model]
     q = get(a.model, a.quant)
-    device = a.device or arch.target
+    pool = pool_for(a.device or arch.target, a.gpus, a.ram_gib)
     ovh = a.overhead_gib * GIB if a.overhead_gib is not None else None
-    m = memory(arch, q, a.kv, a.ctx, a.slots, device, ovh)
-    budget = budget_bytes(device, a.budget_gib)
-    print(f"{arch.name} {q.quant}, KV {a.kv}, ctx {a.ctx} x {a.slots} slot(s), {device}")
+    m = memory(arch, q, a.kv, a.ctx, a.slots, pool, ovh)
+    print(f"{arch.name} {q.quant}, KV {a.kv}, ctx {a.ctx} x {a.slots} slot(s), {pool.name}")
     for label, v in [("weights", m.weights), ("KV full-attn", m.kv_full), ("KV sliding", m.kv_swa),
                      ("linear state", m.linear_state), ("overhead (est)", m.overhead), ("TOTAL", m.total)]:
         print(f"  {label:15s} {v / GIB:7.2f} GiB")
-    print(f"  budget          {budget / GIB:7.2f} GiB -> {'FITS' if m.total <= budget else 'DOES NOT FIT'}")
-    print(f"  max ctx/slot    {max_context(arch, q, a.kv, a.slots, budget, device, ovh)} (model max {arch.max_ctx})")
+    print(f"  budget          {pool.budget_bytes / GIB:7.2f} GiB -> {'FITS' if m.total <= pool.budget_bytes else 'DOES NOT FIT'}")
+    print(f"  max ctx/slot    {max_context(arch, q, a.kv, a.slots, pool=pool, overhead_bytes=ovh)} (model max {arch.max_ctx})")
 
 
 if __name__ == "__main__":

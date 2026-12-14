@@ -10,14 +10,15 @@ One decode step serves `batch` parallel slots (one new token each). It reads
 - per slot: the KV cache attended so far (full layers: `fill` tokens; sliding
   layers: min(fill, window)) and linear-attention state (read + write).
 
-step time = max(bytes / usable bandwidth, FLOPs / usable compute)
+step time = max(bytes / usable bandwidth, FLOPs / usable compute), per device,
+summed over the GPUs of a pool (layer split, see sim/hardware.py) plus hops
 usable bandwidth = peak x efficiency x power-cap factor x memory-clock factor
-usable compute   = peak x efficiency x SM-clock factor
+usable compute   = peak x efficiency x SM-clock factor (caps/locks: GPUs only)
 
 Efficiency factors and the power-cap curve are ESTIMATES (sim/assumptions.py)
 to calibrate with 3-5 real llama-bench runs (see `calibrate_efficiency`).
 
-CLI: python -m sim.roofline --model gpt-oss-20b --quant MXFP4 --kv q8_0 --fill 4096
+CLI: python -m sim.roofline --model gpt-oss-20b --quant MXFP4 --kv q8_0 --fill 4096 [--gpus N]
 """
 
 from __future__ import annotations
@@ -25,29 +26,11 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass, replace
 
-from sim.assumptions import bw_factor_for_power_cap, value
+from sim.assumptions import bw_factor_for_power_cap
+from sim.hardware import Device, Pool, default_pool, this_pc_cpu, this_pc_gpus
 from sim.models import ARCHS, Arch
 from sim.quants import QuantFile, get
 from sim.vram import KV_BYTES_PER_ELEM, full_kv_bytes_per_token, swa_kv_bytes_per_token
-
-
-@dataclass(frozen=True)
-class Hardware:
-    name: str
-    peak_bw_gbs: float
-    bw_efficiency: float
-    peak_tflops: float
-    compute_efficiency: float
-
-
-def gpu_3090() -> Hardware:
-    return Hardware("RTX 3090", value("gpu_peak_bw_gbs"), value("gpu_bw_efficiency"),
-                    value("gpu_peak_tflops"), value("gpu_compute_efficiency"))
-
-
-def cpu_8core() -> Hardware:
-    return Hardware("8-core DDR5-4800", value("cpu_peak_bw_gbs"), value("cpu_bw_efficiency"),
-                    value("cpu_peak_tflops"), value("cpu_compute_efficiency"))
 
 
 @dataclass(frozen=True)
@@ -124,33 +107,35 @@ class Prediction:
 
 
 def predict(arch: Arch, q: QuantFile, kv: str, fill: int, batch: int = 1,
-            hw: Hardware | None = None, scenario: Scenario = STOCK,
+            pool: Pool | None = None, scenario: Scenario = STOCK,
             k_eq_v_shares_cache: bool = False) -> Prediction:
+    """Decode-step prediction on a pool of devices (1..n GPUs, layer split; or the CPU)."""
     if kv not in KV_BYTES_PER_ELEM:
         raise ValueError(kv)
-    hw = hw or (gpu_3090() if arch.target == "gpu" else cpu_8core())
+    pool = pool or default_pool(arch.target)
     nbytes = weight_read_bytes(arch, q, batch) + batch * kv_read_bytes_per_seq(arch, kv, fill, k_eq_v_shares_cache)
     nflops = flops_per_step(arch, fill, batch)
-    t_mem = nbytes / (hw.peak_bw_gbs * 1e9 * hw.bw_efficiency * scenario.bw_factor)
-    t_cmp = nflops / (hw.peak_tflops * 1e12 * hw.compute_efficiency * scenario.sm_clock_factor)
-    return Prediction(nbytes, nflops, max(t_mem, t_cmp), "memory" if t_mem >= t_cmp else "compute", batch)
+    gpu = pool.kind == "gpu"  # power caps and clock locks apply to GPUs only
+    step, bound = pool.step_time(nbytes, nflops, scenario.bw_factor if gpu else 1.0,
+                                 scenario.sm_clock_factor if gpu else 1.0)
+    return Prediction(nbytes, nflops, step, bound, batch)
 
 
-def calibrate_efficiency(measurements: list[tuple[float, float]], hw: Hardware) -> float:
-    """Least-squares bandwidth efficiency from (bytes_per_token, measured tokens/s) pairs.
+def calibrate_efficiency(measurements: list[tuple[float, float]], device: Device) -> float:
+    """Least-squares bandwidth efficiency of one device from (bytes_per_token, measured tokens/s).
 
     Model: tps = eff * peak / bytes  ->  eff = sum(x*y) / sum(x*x) with x = peak/bytes, y = tps.
-    Use memory-bound runs only (batch 1, short context).
+    Use memory-bound runs on that device alone (batch 1, short context).
     """
     if not measurements:
         raise ValueError("need at least one measurement")
-    xs = [hw.peak_bw_gbs * 1e9 / b for b, _ in measurements]
+    xs = [device.peak_bw_gbs * 1e9 / b for b, _ in measurements]
     ys = [t for _, t in measurements]
     return sum(x * y for x, y in zip(xs, ys)) / sum(x * x for x in xs)
 
 
-def with_efficiency(hw: Hardware, bw_efficiency: float) -> Hardware:
-    return replace(hw, bw_efficiency=bw_efficiency)
+def with_efficiency(pool: Pool, bw_efficiency: float) -> Pool:
+    return replace(pool, devices=tuple(replace(d, bw_efficiency=bw_efficiency) for d in pool.devices))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -161,15 +146,17 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--fill", type=int, default=4096, help="tokens already in context")
     ap.add_argument("--batch", type=int, default=1, help="parallel slots decoding together")
     ap.add_argument("--bw-eff", type=float, help="override bandwidth efficiency")
+    ap.add_argument("--gpus", type=int, default=1, help="number of GPUs (layer split)")
     a = ap.parse_args(argv)
     arch, q = ARCHS[a.model], get(a.model, a.quant)
-    hw = gpu_3090() if arch.target == "gpu" else cpu_8core()
+    pool = this_pc_gpus(a.gpus) if arch.target == "gpu" else this_pc_cpu()
     if a.bw_eff is not None:
-        hw = with_efficiency(hw, a.bw_eff)
-    scenarios = GPU_SCENARIOS if arch.target == "gpu" else (STOCK,)
-    print(f"{arch.name} {q.quant}, KV {a.kv}, fill {a.fill}, batch {a.batch}, {hw.name} (bw eff {hw.bw_efficiency:.2f} est)")
+        pool = with_efficiency(pool, a.bw_eff)
+    scenarios = GPU_SCENARIOS if pool.kind == "gpu" else (STOCK,)
+    print(f"{arch.name} {q.quant}, KV {a.kv}, fill {a.fill}, batch {a.batch}, {pool.name} "
+          f"(bw eff {pool.devices[0].bw_efficiency:.2f} est)")
     for sc in scenarios:
-        p = predict(arch, q, a.kv, a.fill, a.batch, hw, sc)
+        p = predict(arch, q, a.kv, a.fill, a.batch, pool, sc)
         print(f"  {sc.name:28s} {p.tps_per_slot:7.1f} tok/s/slot {p.tps_total:7.1f} total  "
               f"({p.bytes_per_step / 1e9:.2f} GB/step, {p.bound}-bound)")
 

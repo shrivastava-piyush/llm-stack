@@ -1,6 +1,6 @@
 """Layer A report: rank model x quant x KV type x context x slots configurations.
 
-Usage: python -m sim.report [--out DIR] [--top N] [--power-cap W]
+Usage: python -m sim.report [--out DIR] [--top N] [--power-cap W] [--gpus N]
 Prints the ranked tables and writes DIR/layer-a-report.md (default ~/llm-data/sim).
 
 Ranking (GPU): configurations that fit, by predicted per-slot decode speed with
@@ -17,11 +17,12 @@ from datetime import date
 from pathlib import Path
 
 from sim.assumptions import ASSUMPTIONS, value
+from sim.hardware import GIB, Pool, this_pc_cpu, this_pc_gpus
 from sim.models import ARCHS, Arch, config_url
 from sim.quants import QUANTS, QuantFile, quants_for
 from sim.roofline import GPU_SCENARIOS, Scenario, predict
 from sim.thermal import all_scenarios, scenario_table
-from sim.vram import GIB, budget_bytes, max_context, memory
+from sim.vram import max_context, memory
 
 KV_TYPES = ("f16", "q8_0", "q4_0")
 GPU_CONTEXTS = (32768, 65536, 131072, 262144)
@@ -53,21 +54,22 @@ class Row:
         return "q4 KV: trial only" if self.kv == "q4_0" else ""
 
 
-def evaluate(arch: Arch, q: QuantFile, kv: str, ctx: int, slots: int, scenario: Scenario, budget: float) -> Row:
-    m = memory(arch, q, kv, ctx, slots, arch.target)
-    short = predict(arch, q, kv, min(SHORT_FILL, ctx), slots, scenario=scenario)
-    full = predict(arch, q, kv, ctx, slots, scenario=scenario)
-    return Row(arch, q, kv, ctx, slots, m.total / GIB, budget / GIB,
-               max_context(arch, q, kv, slots, budget, arch.target),
+def evaluate(arch: Arch, q: QuantFile, kv: str, ctx: int, slots: int, scenario: Scenario, pool: Pool) -> Row:
+    m = memory(arch, q, kv, ctx, slots, pool)
+    short = predict(arch, q, kv, min(SHORT_FILL, ctx), slots, pool, scenario)
+    full = predict(arch, q, kv, ctx, slots, pool, scenario)
+    return Row(arch, q, kv, ctx, slots, m.total / GIB, pool.budget_bytes / GIB,
+               max_context(arch, q, kv, slots, pool=pool),
                short.tps_per_slot, full.tps_per_slot, short.tps_total)
 
 
-def grid(target: str, scenario: Scenario, budget_gib: float | None = None) -> list[Row]:
-    contexts = GPU_CONTEXTS if target == "gpu" else CPU_CONTEXTS
-    slots = SLOTS if target == "gpu" else (1,)
-    budget = budget_bytes(target, budget_gib)
-    return [evaluate(a, q, kv, ctx, s, scenario, budget)
-            for a in ARCHS.values() if a.target == target
+def grid(pool: Pool, scenario: Scenario) -> list[Row]:
+    """Every model planned for this pool's kind (GPU or CPU) x quant x KV x context x slots."""
+    gpu = pool.kind == "gpu"
+    contexts = GPU_CONTEXTS if gpu else CPU_CONTEXTS
+    slots = SLOTS if gpu else (1,)
+    return [evaluate(a, q, kv, ctx, s, scenario, pool)
+            for a in ARCHS.values() if a.target == pool.kind
             for q in quants_for(a.key) for kv in KV_TYPES
             for ctx in contexts if ctx <= a.max_ctx for s in slots]
 
@@ -104,12 +106,12 @@ def max_context_table(rows: list[Row], slots: int) -> list[str]:
     return md_table(["model", "quant", "KV", "weights GiB", f"max ctx/slot ({slots} slot{'s' if slots > 1 else ''})", "model max", "note"], body)
 
 
-def power_table(configs: list[tuple[str, str, str, int, int]]) -> list[str]:
+def power_table(configs: list[tuple[str, str, str, int, int]], pool: Pool) -> list[str]:
     body = []
     for key, quant, kv, fill, slots in configs:
         a = ARCHS[key]
         q = next(x for x in QUANTS if x.model == key and x.quant == quant)
-        cells = [f"{predict(a, q, kv, fill, slots, scenario=s).tps_per_slot:.0f}" for s in GPU_SCENARIOS]
+        cells = [f"{predict(a, q, kv, fill, slots, pool, s).tps_per_slot:.0f}" for s in GPU_SCENARIOS]
         body.append([f"{a.name} {quant} {kv} @{_k(fill)} x{slots}"] + cells)
     return md_table(["config (tok/s per slot)"] + [s.name for s in GPU_SCENARIOS], body)
 
@@ -138,11 +140,12 @@ CALIBRATION_TODO = [
 ]
 
 
-def build_report(top: int, cap_w: float) -> tuple[list[str], list[str]]:
-    """Return (console lines, markdown lines)."""
+def build_report(top: int, cap_w: float, n_gpus: int = 1) -> tuple[list[str], list[str]]:
+    """Return (console lines, markdown lines) for n GPUs (layer split) and the CPU."""
     scenario = Scenario(f"{cap_w:g} W cap", cap_w)
+    gpus, cpu = this_pc_gpus(n_gpus), this_pc_cpu()
     cpu_alt = value("cpu_ram_budget_alt_gib")
-    gpu_rows, cpu_rows, cpu_alt_rows = grid("gpu", scenario), grid("cpu", scenario), grid("cpu", scenario, cpu_alt)
+    gpu_rows, cpu_rows, cpu_alt_rows = grid(gpus, scenario), grid(cpu, scenario), grid(this_pc_cpu(cpu_alt), scenario)
     gpu_ranked, cpu_ranked = ranked(gpu_rows), ranked(cpu_rows)
     gpu_fit, gpu_all = len(gpu_ranked), len(gpu_rows)
     power = power_table([
@@ -151,18 +154,20 @@ def build_report(top: int, cap_w: float) -> tuple[list[str], list[str]]:
         ("qwen3.5-35b-a3b", "UD-IQ4_XS", "q8_0", 4096, 1),
         ("qwen3.5-27b", "Q4_K_M", "q8_0", 4096, 1),
         ("gemma4-26b-a4b", "UD-Q4_K_XL", "q8_0", 131072, 1),
-    ])
-    thermal = scenario_table([r for r in all_scenarios() if r.schedule == "busy 24 h"])
+    ], gpus)
+    thermal_all = all_scenarios(n_gpus)
+    thermal = scenario_table([r for r in thermal_all if r.schedule == "busy 24 h"])
 
     head = [f"# Layer A simulation report ({date.today().isoformat()})", "",
             f"Speeds: roofline predictions at a {cap_w:g} W cap with ESTIMATED efficiency (not measured yet). "
             "Memory: exact file sizes + config-derived cache + estimated overhead. "
-            f"GPU budget {budget_bytes('gpu') / GIB:.1f} GiB, CPU RAM budget {budget_bytes('cpu') / GIB:.1f} GiB.", ""]
+            f"GPUs: {gpus.name} (layer split), budget {gpus.budget_bytes / GIB:.1f} GiB. "
+            f"CPU RAM budget {cpu.budget_bytes / GIB:.1f} GiB.", ""]
 
     console = head + [f"## GPU: top {top} of {gpu_fit} fitting configs ({gpu_all} evaluated)"] + ranked_table(gpu_ranked[:top]) + [
         "", "## GPU: longest context per model/quant/KV (1 slot)"] + max_context_table(gpu_rows, 1) + [
-        "", f"## CPU (8 cores): top {top} fitting configs at {budget_bytes('cpu') / GIB:.0f} GiB RAM"] + ranked_table(cpu_ranked[:top]) + [
-        "", f"## CPU: longest context per model/quant/KV at {budget_bytes('cpu') / GIB:.0f} GiB RAM"] + max_context_table(cpu_rows, 1) + [
+        "", f"## CPU (8 cores): top {top} fitting configs at {cpu.budget_bytes / GIB:.0f} GiB RAM"] + ranked_table(cpu_ranked[:top]) + [
+        "", f"## CPU: longest context per model/quant/KV at {cpu.budget_bytes / GIB:.0f} GiB RAM"] + max_context_table(cpu_rows, 1) + [
         "", f"## CPU: longest context at {cpu_alt:.0f} GiB RAM (alternative budget)"] + max_context_table(cpu_alt_rows, 1) + [
         "", "## Power cap / clock lock (GPU)"] + power + [
         "", "## Thermal, busy 24 h (placeholder parameters)"] + thermal
@@ -172,12 +177,12 @@ def build_report(top: int, cap_w: float) -> tuple[list[str], list[str]]:
         "", "## GPU: configs that do NOT fit"] + ranked_table([r for r in gpu_rows if not r.fits]) + [
         "", "## GPU: longest context (1 slot)"] + max_context_table(gpu_rows, 1) + [
         "", "## GPU: longest context (4 slots)"] + max_context_table(gpu_rows, 4) + [
-        "", f"## CPU: all configs at {budget_bytes('cpu') / GIB:.0f} GiB RAM"] + ranked_table(sorted(cpu_rows, key=lambda r: (not r.fits, -r.tps_full))) + [
-        "", f"## CPU: longest context at {budget_bytes('cpu') / GIB:.0f} GiB RAM"] + max_context_table(cpu_rows, 1) + [
+        "", f"## CPU: all configs at {cpu.budget_bytes / GIB:.0f} GiB RAM"] + ranked_table(sorted(cpu_rows, key=lambda r: (not r.fits, -r.tps_full))) + [
+        "", f"## CPU: longest context at {cpu.budget_bytes / GIB:.0f} GiB RAM"] + max_context_table(cpu_rows, 1) + [
         "", f"## CPU: all configs at {cpu_alt:.0f} GiB RAM"] + ranked_table(sorted(cpu_alt_rows, key=lambda r: (not r.fits, -r.tps_full))) + [
         "", f"## CPU: longest context at {cpu_alt:.0f} GiB RAM"] + max_context_table(cpu_alt_rows, 1) + [
         "", "## Power cap / clock lock (GPU)"] + power + [
-        "", "## Thermal, 24 h scenarios (placeholder parameters)"] + scenario_table(all_scenarios()) + [
+        "", "## Thermal, 24 h scenarios (placeholder parameters)"] + scenario_table(thermal_all) + [
         "", "## Needs real measurement to calibrate"] + [f"- {t}" for t in CALIBRATION_TODO] + [
         "", "## Estimated inputs (sim/assumptions.py)"] + assumptions_table() + [
         "", "## Sources (taken from files, not estimated)"] + sources_table()
@@ -188,12 +193,13 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Layer A ranked report")
     ap.add_argument("--out", type=Path, default=Path.home() / "llm-data/sim")
     ap.add_argument("--top", type=int, default=25)
-    ap.add_argument("--power-cap", type=float, default=200.0)
+    ap.add_argument("--power-cap", type=float, default=200.0, help="per GPU")
+    ap.add_argument("--gpus", type=int, default=1, help="number of GPUs (layer split)")
     a = ap.parse_args(argv)
-    console, md = build_report(a.top, a.power_cap)
+    console, md = build_report(a.top, a.power_cap, a.gpus)
     print("\n".join(console))
     a.out.mkdir(parents=True, exist_ok=True)
-    path = a.out / "layer-a-report.md"
+    path = a.out / ("layer-a-report.md" if a.gpus == 1 else f"layer-a-report-{a.gpus}gpu.md")
     path.write_text("\n".join(md) + "\n")
     print(f"\nReport written: {path}")
 

@@ -11,10 +11,11 @@ from __future__ import annotations
 
 ASSUMPTIONS: dict[str, tuple[float, str, str]] = {
     # ---- memory accounting (vram.py) ----
-    "gpu_vram_total_gib": (24.0, "GiB", "spec: RTX 3090 has 24 GiB GDDR6X (nvidia-smi: 24576 MiB)"),
-    "gpu_reserved_gib": (0.5, "GiB", "estimate: desktop/driver use if GNOME stays on the 3090; ~0 once moved to iGPU"),
-    "cuda_context_gib": (0.35, "GiB", "estimate: CUDA context + cuBLAS workspace per process"),
-    "gpu_compute_buffer_gib": (0.6, "GiB", "estimate: llama.cpp CUDA compute buffers (flash attention, ubatch 512)"),
+    "gpu_vram_total_gib": (24.0, "GiB", "spec: RTX 3090 has 24 GiB GDDR6X (nvidia-smi: 24576 MiB), per GPU"),
+    "gpu_reserved_gib": (0.5, "GiB", "estimate: desktop use on the GPU driving the display; ~0 once on the iGPU"),
+    "gpu_hop_latency_us": (20.0, "µs", "estimate: per GPU boundary per decode step with layer split (PCIe copy + sync)"),
+    "cuda_context_gib": (0.35, "GiB", "estimate: CUDA context + cuBLAS workspace, per GPU"),
+    "gpu_compute_buffer_gib": (0.6, "GiB", "estimate: llama.cpp CUDA compute buffers per GPU (flash attention, ubatch 512)"),
     "cpu_process_gib": (0.2, "GiB", "estimate: llama-server process overhead on CPU"),
     "cpu_compute_buffer_gib": (0.3, "GiB", "estimate: llama.cpp CPU compute buffers"),
     "n_ubatch": (512, "tokens", "llama.cpp default micro-batch; pads the sliding-window cache"),
