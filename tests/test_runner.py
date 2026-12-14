@@ -63,3 +63,10 @@ def test_trial_calls_are_audited(backend, tmp_path):
     run_suite([TOOL], DOWN, audit_con=con, caller="trial:x")
     rows = con.execute("SELECT caller, backend, ok FROM model_calls ORDER BY id").fetchall()
     assert rows == [("trial:x", "gpu", 1), ("trial:x", "gpu", 1), ("trial:x", "gpu", 0)]
+
+
+def test_markdown_shows_gpu_line_when_present(backend):
+    card = scorecard(run_suite([ANSWER], backend))
+    assert "GPU:" not in render_markdown(card, {"name": "x"})
+    card["gpu"] = {"max_temp_c": 61, "mean_power_w": 190, "energy_wh": 2.5, "wh_per_result": 0.5, "max_mem_mib": 23552}
+    assert "GPU: max 61 C, mean 190 W, 2.5 Wh (0.50 Wh per task), max VRAM 23.0 GiB" in render_markdown(card, {"name": "x"})

@@ -24,6 +24,7 @@ from agent import audit
 from agent.backends import Backend, BackendError, default_backends
 from trials.stats import wilson_interval
 from trials.tasks import Task, load_tasks, score
+from trials.telemetry import GpuSampler
 
 PASS_BAR = {"tool_call_valid": 0.95, "answer_correct": 0.80}  # plan §9c, adjustable
 
@@ -142,8 +143,11 @@ def render_markdown(card: dict, config: dict) -> str:
              row("overall", card["overall"])]
     lines += [row(f"profile: {p}", r) for p, r in card["by_profile"].items()]
     lines += ["", f"Speed: median {tps:.0f} tok/s" if tps else "Speed: n/a",
-              f"Mean latency {card['mean_latency_s']:.1f} s, {card['total_completion_tokens']} completion tokens", "",
-              f"**{'PASS' if card['passes_bar'] else 'FAIL'}** against the bar "
+              f"Mean latency {card['mean_latency_s']:.1f} s, {card['total_completion_tokens']} completion tokens"]
+    if g := card.get("gpu"):
+        lines.append(f"GPU: max {g['max_temp_c']:.0f} C, mean {g['mean_power_w']:.0f} W, {g['energy_wh']:.1f} Wh "
+                     f"({g['wh_per_result']:.2f} Wh per task), max VRAM {g['max_mem_mib'] / 1024:.1f} GiB")
+    lines += ["", f"**{'PASS' if card['passes_bar'] else 'FAIL'}** against the bar "
               f"(valid tool calls >= {PASS_BAR['tool_call_valid']:.0%}, answers >= {PASS_BAR['answer_correct']:.0%})"]
     if card["failures"]:
         lines += ["", f"Failures ({len(card['failures'])}, first 20):"]
@@ -177,12 +181,14 @@ def main(argv: list[str] | None = None) -> None:
     tasks = load_tasks(a.tasks)
     config = {"name": a.name, "agent": a.agent, "base_url": backend.base_url, "temperature": a.temperature,
               "repeats": a.repeats, "max_tokens": a.max_tokens, "n_tasks": len(tasks)}
-    with closing(audit.connect()) as con:
+    with closing(audit.connect()) as con, GpuSampler() as gpu:
         results = run_suite(tasks, backend, a.repeats, a.temperature, a.max_tokens,
                             progress=lambda r: print(f"{'PASS' if r.passed else 'FAIL'}  {r.task_id}  {r.detail[:70]}",
                                                      flush=True),
                             audit_con=con, caller=f"trial:{a.name}")
     card = scorecard(results)
+    if (g := gpu.summary()) is not None:  # whole-board numbers, including any other load on the GPU
+        card["gpu"] = {**g.to_dict(), "wh_per_result": g.energy_wh / len(results) if results else 0.0}
     run_dir = write_run(results, card, config, a.out)
     print("\n" + render_markdown(card, config) + f"\nSaved: {run_dir}")
 
