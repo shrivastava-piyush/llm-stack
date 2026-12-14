@@ -115,6 +115,9 @@
   24 tasks give wide CIs (overall 86-100%): grow the set to ~100 harder tasks before comparing configs (McNemar).
   Next: more and harder tasks (multi-step, ambiguous tool choice, long context), speed/VRAM/temp/Wh in the scorecard.
 
+- 2026-12-14: one model-call wrapper `audit.audited_chat` (plan §9b); MCP tools, workers and the trial runner all
+  go through it, so every call is in ~/llm-data/audit.db (trials as caller `trial:<name>`).
+
 ### Blocked on user
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).

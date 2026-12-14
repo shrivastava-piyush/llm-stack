@@ -1,5 +1,6 @@
 import json
 
+from agent import audit
 from agent.backends import Backend
 from tests.conftest import LLAMA_REPLY, FakeLlama
 from trials.runner import Rate, render_markdown, run_suite, scorecard, write_run
@@ -54,3 +55,11 @@ def test_write_run(backend, tmp_path):
     saved = json.loads((d / "scorecard.json").read_text())
     assert saved["answer_correct"]["k"] == 1 and saved["answer_correct"]["n"] == 1
     assert json.loads((d / "config.json").read_text()) == config and (d / "scorecard.md").exists()
+
+
+def test_trial_calls_are_audited(backend, tmp_path):
+    con = audit.connect(tmp_path / "a.db")
+    run_suite([ANSWER, TOOL], backend, audit_con=con, caller="trial:x")
+    run_suite([TOOL], DOWN, audit_con=con, caller="trial:x")
+    rows = con.execute("SELECT caller, backend, ok FROM model_calls ORDER BY id").fetchall()
+    assert rows == [("trial:x", "gpu", 1), ("trial:x", "gpu", 1), ("trial:x", "gpu", 0)]

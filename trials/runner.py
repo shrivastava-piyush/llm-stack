@@ -12,12 +12,16 @@ import argparse
 import json
 import statistics
 import sys
+from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from agent.backends import Backend, BackendError, chat, default_backends
+import sqlite3
+
+from agent import audit
+from agent.backends import Backend, BackendError, default_backends
 from trials.stats import wilson_interval
 from trials.tasks import Task, load_tasks, score
 
@@ -62,14 +66,15 @@ def kind_of(task: Task) -> str:
     return "tool" if "tool" in task.expect else "answer"
 
 
-def run_task(task: Task, backend: Backend, repeat: int, temperature: float, max_tokens: int) -> Result:
-    """One model call for one task, scored. A backend error counts as a failed result."""
+def run_task(task: Task, backend: Backend, repeat: int, temperature: float, max_tokens: int,
+             audit_con: sqlite3.Connection | None = None, caller: str = "trial") -> Result:
+    """One audited model call for one task, scored. A backend error counts as a failed result."""
     kind = kind_of(task)
     messages = ([{"role": "system", "content": task.system}] if task.system else []) + \
                [{"role": "user", "content": task.prompt}]
     try:
-        reply = chat(backend, messages, max_tokens=max_tokens, temperature=temperature,
-                     tools=list(task.tools) or None)
+        reply = audit.audited_chat(audit_con, caller, backend, messages, max_tokens=max_tokens,
+                                   temperature=temperature, tools=list(task.tools) or None)
     except BackendError as e:
         return Result(task.id, task.profile, kind, repeat, False, False if kind == "tool" else None,
                       f"backend error: {e}", 0, 0.0, None)
@@ -79,12 +84,13 @@ def run_task(task: Task, backend: Backend, repeat: int, temperature: float, max_
 
 
 def run_suite(tasks: list[Task], backend: Backend, repeats: int = 1, temperature: float = 0.0,
-              max_tokens: int = 4096, progress: Callable[[Result], None] | None = None) -> list[Result]:
+              max_tokens: int = 4096, progress: Callable[[Result], None] | None = None,
+              audit_con: sqlite3.Connection | None = None, caller: str = "trial") -> list[Result]:
     """Every task once per repeat, in a fixed order."""
     results = []
     for repeat in range(repeats):
         for task in tasks:
-            r = run_task(task, backend, repeat, temperature, max_tokens)
+            r = run_task(task, backend, repeat, temperature, max_tokens, audit_con, caller)
             results.append(r)
             if progress:
                 progress(r)
@@ -171,9 +177,11 @@ def main(argv: list[str] | None = None) -> None:
     tasks = load_tasks(a.tasks)
     config = {"name": a.name, "agent": a.agent, "base_url": backend.base_url, "temperature": a.temperature,
               "repeats": a.repeats, "max_tokens": a.max_tokens, "n_tasks": len(tasks)}
-    results = run_suite(tasks, backend, a.repeats, a.temperature, a.max_tokens,
-                        progress=lambda r: print(f"{'PASS' if r.passed else 'FAIL'}  {r.task_id}  {r.detail[:70]}",
-                                                 flush=True))
+    with closing(audit.connect()) as con:
+        results = run_suite(tasks, backend, a.repeats, a.temperature, a.max_tokens,
+                            progress=lambda r: print(f"{'PASS' if r.passed else 'FAIL'}  {r.task_id}  {r.detail[:70]}",
+                                                     flush=True),
+                            audit_con=con, caller=f"trial:{a.name}")
     card = scorecard(results)
     run_dir = write_run(results, card, config, a.out)
     print("\n" + render_markdown(card, config) + f"\nSaved: {run_dir}")

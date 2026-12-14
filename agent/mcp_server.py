@@ -19,7 +19,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 
 from agent import audit, jobs
-from agent.backends import Backend, BackendError, chat, default_backends
+from agent.backends import Backend, BackendError, default_backends
 
 INSTRUCTIONS = (
     "Local models on this PC (free, private, no Claude budget). Hand them bulk, well-specified work: "
@@ -36,15 +36,11 @@ def ask(backends: dict[str, Backend], con, prompt: str, system: str = "", agent:
     messages = ([{"role": "system", "content": system}] if system else []) + \
                [{"role": "user", "content": prompt}]
     try:
-        reply = chat(backends[agent], messages, max_tokens=max_tokens)
+        reply = audit.audited_chat(con, caller, backends[agent], messages, max_tokens=max_tokens)
     except BackendError as e:
-        audit.log_call(con, caller, agent, error=str(e))
         return f"error: {e}"
     if reply.empty:
-        error = f"empty reply after {reply.completion_tokens} tokens; raise max_tokens"
-        audit.log_call(con, caller, agent, reply, error=error)
-        return f"error: {error}"
-    audit.log_call(con, caller, agent, reply)
+        return f"error: empty reply after {reply.completion_tokens} tokens; raise max_tokens"
     return f"{reply.text}\n\n{reply.footer()}"
 
 

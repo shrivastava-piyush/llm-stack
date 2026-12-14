@@ -36,26 +36,19 @@ def run_once(
         messages.append({"role": "system", "content": job.system})
     messages.append({"role": "user", "content": job.prompt})
 
+    caller = f"job:{job.id}"
     try:
-        reply = backends.chat(backend, messages, max_tokens=job.max_tokens)
+        reply = audit.audited_chat(audit_con, caller, backend, messages, max_tokens=job.max_tokens)
     except backends.BackendError as e:
         jobs.fail(con, job.id, str(e), retry=True)
-        if audit_con is not None:
-            audit.log_call(audit_con, f"job:{job.id}", backend.name, error=str(e))
         logging.warning(f"Job {job.id} failed: {e}")
         return job.id
-
     if reply.empty:
         error = f"empty reply after {reply.completion_tokens} tokens (thinking used max_tokens?)"
         jobs.fail(con, job.id, error)
-        if audit_con is not None:
-            audit.log_call(audit_con, f"job:{job.id}", backend.name, reply=reply, error=error)
         logging.warning(f"Job {job.id} failed: {error}")
         return job.id
-
     jobs.finish(con, job.id, reply.text)
-    if audit_con is not None:
-        audit.log_call(audit_con, f"job:{job.id}", backend.name, reply=reply)
     logging.info(f"Job {job.id} finished")
     return job.id
 
