@@ -50,7 +50,7 @@ def run_code(code: str, ctx: Context, timeout_s: float = TIMEOUT_S, image: str =
         p = subprocess.run(docker_command(ctx, name, image), input=code, text=True,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout_s)
     except subprocess.TimeoutExpired as e:
-        subprocess.run(["docker", "kill", name], capture_output=True, timeout=30)
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30)  # kill + remove, synchronous
         partial = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         return RunResult(None, clip(partial))
     return RunResult(p.returncode, clip(p.stdout))
