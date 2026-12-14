@@ -175,3 +175,18 @@ def test_counts(db):
     assert c["done"] == 1
     assert c["failed"] == 1
     assert c["cancelled"] == 1
+
+
+
+@pytest.mark.parametrize("bad", [("missing.csv",), ("a.csv", "a.csv")])
+def test_submit_copies_files_or_rolls_back(tmp_path, bad):
+    con = sqlite3.connect(tmp_path / "j.db")
+    init(con)
+    (tmp_path / "a.csv").write_text("x\n1\n")
+    ws_root = tmp_path / "ws"
+    jid = submit(con, "gpu", "p", files=(tmp_path / "a.csv",), workspaces=ws_root)
+    assert (ws_root / str(jid) / "a.csv").read_text() == "x\n1\n"
+    with pytest.raises((OSError, ValueError)):
+        submit(con, "gpu", "p", files=tuple(tmp_path / b for b in bad), workspaces=ws_root)
+    assert con.execute("SELECT count(*) FROM jobs").fetchone() == (1,)
+    assert not (ws_root / str(jid + 1)).exists()

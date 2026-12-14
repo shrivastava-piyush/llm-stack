@@ -8,6 +8,7 @@ argument. Stdlib only. Drafted by the local gpt-oss-20b via ask_local, reviewed 
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -130,10 +131,14 @@ def submit(
     max_tokens: int = 4096,
     parent_id: int | None = None,
     tools: bool = False,
+    files: tuple[Path, ...] = (),
+    workspaces: Path | None = None,
 ) -> int:
     """
     Insert a new job into the queue.
 
+    `files` are copied into the job's workspace before the insert commits, so a worker
+    never claims a job whose inputs are missing; a failed copy rolls the job back.
     Returns the new job's id.
     Raises :class:`ValueError` if the agent is invalid or the depth exceeds
     :data:`MAX_DEPTH`.
@@ -171,8 +176,22 @@ def submit(
             int(tools),
         ),
     )
+    job_id = cur.lastrowid
+    ws = workspace(job_id, workspaces)
+    try:
+        if files:
+            if len({Path(f).name for f in files}) != len(files):
+                raise ValueError("input files must have distinct names")
+            ws.mkdir(parents=True, exist_ok=True)
+            for f in files:
+                shutil.copy2(f, ws / Path(f).name)
+    except BaseException:
+        con.rollback()
+        if files:  # the id is reused after a rollback: leave no half-made workspace behind
+            shutil.rmtree(ws, ignore_errors=True)
+        raise
     con.commit()
-    return cur.lastrowid
+    return job_id
 
 
 def get(con: sqlite3.Connection, job_id: int) -> Job | None:
