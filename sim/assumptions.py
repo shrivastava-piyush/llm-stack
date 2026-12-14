@@ -11,8 +11,8 @@ from __future__ import annotations
 
 ASSUMPTIONS: dict[str, tuple[float, str, str]] = {
     # ---- memory accounting (vram.py) ----
-    "gpu_vram_total_gib": (24.0, "GiB", "spec: RTX 3090 has 24 GiB GDDR6X (nvidia-smi: 24576 MiB), per GPU"),
-    "gpu_reserved_gib": (0.5, "GiB", "estimate: desktop use on the GPU driving the display; ~0 once on the iGPU"),
+    "gpu_vram_total_gib": (24126 / 1024, "GiB", "MEASURED 2026-12-13: CUDA total per RTX 3090 (llama-bench --list-devices: 24126 MiB; nvidia-smi says 24576)"),
+    "gpu_reserved_gib": ((24126 - 23847) / 1024, "GiB", "MEASURED 2026-12-13: total - free with the desktop on the GPU (279 MiB); ~0 once on the iGPU"),
     "gpu_hop_latency_us": (20.0, "µs", "estimate: per GPU boundary per decode step with layer split (PCIe copy + sync)"),
     "cuda_context_gib": (0.35, "GiB", "estimate: CUDA context + cuBLAS workspace, per GPU"),
     "gpu_compute_buffer_gib": (0.6, "GiB", "estimate: llama.cpp CUDA compute buffers per GPU (flash attention, ubatch 512)"),

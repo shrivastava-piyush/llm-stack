@@ -54,10 +54,12 @@
 - Verified: CUDA 12.4 (nvcc, host g++-13), nvidia-ctk + Docker `nvidia` runtime, nvme-cli, sqlite3, ninja, ccache;
   GPU power limit 200 W with `gpu-power-cap.service` enabled; apt blacklist; journald 2 GB; hardware watchdog
   (sp5100_tco) active with RuntimeWatchdogSec=60s.
-- llama.cpp CUDA build (sm_86) started in `~/llm-data/src/llama.cpp/build-cuda`.
+- llama.cpp CUDA build (sm_86, nvcc 12.4 + host g++-13) done: `~/llm-data/src/llama.cpp/build-cuda/bin`; sees the RTX 3090.
+- First measurement: CUDA total 24126 MiB, free 23847 MiB (desktop on the GPU) -> GPU budget 23.29 GiB (was 23.5
+  assumed). 256K still fits for Gemma 4 26B-A4B (22.1 GiB, f16 KV) and Qwen3.5-35B-A3B (20.0 GiB, q8 KV).
 
 ### Blocked on user
 - Calibration runs need 3–5 model downloads (~12–20 GB each): user's go-ahead.
 - Room thermal fit needs the USB room sensor (hardware).
 - CPU agent RAM budget: keep 5 GiB (only Qwen3.5-4B fits with long context) or allow ~8 GiB (Qwen3.5-9B / Gemma 4 E4B fit)?
-- GNOME on the 3090: `gpu_reserved_gib` = 0.5 assumed until the monitor moves to the iGPU.
+- GNOME on the 3090 uses 279 MiB today (measured); moving the monitor to the iGPU frees it.

@@ -81,7 +81,7 @@ def test_max_context_capped_at_model_max_and_zero_when_weights_too_big():
 
 def test_n_gpus_add_budget_and_per_gpu_overhead():
     one, two = this_pc_gpus(1), this_pc_gpus(2)
-    assert two.budget_bytes == one.budget_bytes + 24 * GIB  # second GPU has no desktop reserve
+    assert two.budget_bytes == one.budget_bytes + 24126 * 2**20  # second GPU has no desktop reserve
     assert two.overhead_bytes == 2 * one.overhead_bytes
     a, q = ARCHS["qwen3.5-27b"], get("qwen3.5-27b", "Q8_0")   # 26.6 GiB: needs two GPUs
     assert max_context(a, q, "q8_0", 1, pool=one) == 0

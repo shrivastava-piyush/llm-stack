@@ -8,13 +8,13 @@ from sim.hardware import GIB, Device, Pool, cpu_8core, this_pc_gpus
 def test_this_pc_one_gpu_matches_assumptions():
     p = this_pc_gpus(1)
     assert p.n == 1 and p.kind == "gpu" and p.name == "1 x RTX 3090"
-    assert p.budget_bytes == (24.0 - 0.5) * GIB
+    assert p.budget_bytes == 23847 * 2**20  # measured free VRAM
     assert p.overhead_bytes == pytest.approx((0.35 + 0.6) * GIB)
 
 
 def test_only_first_gpu_carries_desktop_reserve():
     p = this_pc_gpus(3)
-    assert [d.reserved_gib for d in p.devices] == [0.5, 0.0, 0.0]
+    assert [d.reserved_gib > 0 for d in p.devices] == [True, False, False]
     assert p.name == "3 x RTX 3090"
 
 
