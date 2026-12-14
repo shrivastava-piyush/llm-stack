@@ -3,7 +3,7 @@
 ## Phase: simulations only (plan §9d Layer A) — 2026-12-13
 
 ### Done
-- Repo initialised locally (no GitHub repo yet). Repo-local git identity uses the GitHub noreply address.
+- Repo initialised locally. Repo-local git identity uses the GitHub noreply address.
 - `sim/models.py`: 7 model configs; every stored value verified against the official config.json (`python -m sim.fetch_configs` → all OK).
 - `sim/quants.py` + `sim/gguf_header.py`: 33 GGUF files; sizes from HF listings; tensor-group bytes from GGUF headers
   (range reads, 423 MB of header metadata, no weights). Header + tensors = file size for all 33 (≤1.2 KB padding).
@@ -38,6 +38,11 @@
 - Decision recorded in the plan (§0b, §4b): one always-on hub, short-lived worker agents with fresh contexts,
   hub state in SQLite.
 - `uv` not needed yet (plain venv works); left out of the root script.
+
+## Build step 2: repo — 2026-12-13
+- Public GitHub repo created (`main`), MIT licence, CLAUDE.md, gitleaks pre-commit hook (`.githooks`),
+  GitHub secret scanning + push protection enabled. History scanned (gitleaks + personal-detail search) before the
+  first push; the room's dimensions were removed from all commits (home details stay in the private plan).
 
 ### Blocked on user
 - Run `sudo bash ~/llm-stack/deploy/root-setup.sh` (CUDA toolkit for the GPU build, power cap, etc.).
