@@ -3,7 +3,7 @@ import json
 from agent import audit
 from agent.backends import Backend
 from tests.conftest import LLAMA_REPLY, FakeLlama
-from trials.runner import Rate, render_markdown, run_suite, scorecard, write_run
+from trials.runner import Rate, select, render_markdown, run_suite, scorecard, write_run
 from trials.tasks import Task
 
 PRICE = {"type": "function", "function": {"name": "get_price", "parameters": {
@@ -70,3 +70,10 @@ def test_markdown_shows_gpu_line_when_present(backend):
     assert "GPU:" not in render_markdown(card, {"name": "x"})
     card["gpu"] = {"max_temp_c": 61, "mean_power_w": 190, "energy_wh": 2.5, "wh_per_result": 0.5, "max_mem_mib": 23552}
     assert "GPU: max 61 C, mean 190 W, 2.5 Wh (0.50 Wh per task), max VRAM 23.0 GiB" in render_markdown(card, {"name": "x"})
+
+
+def test_select_by_glob():
+    tasks = [ANSWER, WRONG, TOOL]
+    assert select(tasks, None) == tasks
+    assert [t.id for t in select(tasks, ["a*"])] == ["a1", "a2"]
+    assert [t.id for t in select(tasks, ["t1", "a2"])] == ["a2", "t1"]

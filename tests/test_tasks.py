@@ -59,6 +59,9 @@ def test_task_validation_and_loading(tmp_path):
         Task.from_dict({"id": "x", "profile": "cooking", "prompt": "p", "expect": {"answer": 1}})
     with pytest.raises(ValueError):
         Task.from_dict({"id": "x", "profile": "general", "prompt": "p", "expect": {"answer": 1, "tool": "f"}})
+    with pytest.raises(ValueError):  # bare function schema: llama-server rejects it
+        Task.from_dict({"id": "x", "profile": "general", "prompt": "p", "expect": {"answer": 1},
+                        "tools": [PRICE["function"]]})
     a = {"id": "a", "profile": "general", "prompt": "p", "expect": {"answer": 1}}
     (tmp_path / "1.json").write_text(json.dumps([a]))
     (tmp_path / "2.json").write_text(json.dumps([{**a, "id": "b"}]))

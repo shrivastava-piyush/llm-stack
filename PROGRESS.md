@@ -113,7 +113,13 @@
   - CPU Qwen3.5-4B Q4_K_M: 22/24 (tool calls 9/9, answers 13/15: CAGR 17.0 instead of 16.5, 44 days instead of
     45, both genuine), 17 tok/s. PASS (bar 80%).
   24 tasks give wide CIs (overall 86-100%): grow the set to ~100 harder tasks before comparing configs (McNemar).
-  Next: more and harder tasks (multi-step, ambiguous tool choice, long context), speed/VRAM/temp/Wh in the scorecard.
+  Slice 5 (2026-12-14): +70 generated tasks (`trials/gen_tasks.py`, deterministic, answers computed in code) -> 94;
+  GPU telemetry in the scorecard; `--only` id filter. Round 2, Qwen3.5-35B, 94 tasks: 87/94 (tool calls 19/19,
+  answers 68/75 = 91%), PASS. Misses: one arithmetic slip (sum of squares 108 vs 112); long-context log counting
+  correct up to 1600 lines, off by one from 2000 lines (6 tasks), each reply hitting the 2048-token thinking cap.
+  GPU during tool tasks: max 62 C, 192 W, 0.04 Wh per task. First run lost 15 tasks to HTTP 500: the generator
+  emitted bare tool schemas; fixed, and Task.from_dict now rejects non-OpenAI tool schemas.
+  Open trial factors: thinking budget (2048 vs 4096+) on long-context accuracy; CPU model on the 94 tasks.
 
 - 2026-12-14: one model-call wrapper `audit.audited_chat` (plan §9b); MCP tools, workers and the trial runner all
   go through it, so every call is in ~/llm-data/audit.db (trials as caller `trial:<name>`).

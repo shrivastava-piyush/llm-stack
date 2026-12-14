@@ -9,6 +9,7 @@ First drafted by the local Qwen3.5-35B; rewritten by Claude after review (kind, 
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import statistics
 import sys
@@ -61,6 +62,13 @@ class Rate:
 
     def to_dict(self) -> dict:
         return {"k": self.k, "n": self.n, "value": self.value, "ci": list(self.ci)}
+
+
+def select(tasks: list[Task], patterns: list[str] | None) -> list[Task]:
+    """Tasks whose id matches any glob pattern (all tasks if no patterns)."""
+    if not patterns:
+        return tasks
+    return [t for t in tasks if any(fnmatch.fnmatchcase(t.id, p) for p in patterns)]
 
 
 def kind_of(task: Task) -> str:
@@ -174,13 +182,17 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--temperature", type=float, default=0.0)
     ap.add_argument("--max-tokens", type=int, default=4096)
     ap.add_argument("--out", type=Path, default=Path.home() / "llm-data/trials")
+    ap.add_argument("--only", nargs="*", help="task id globs, e.g. 'tool-*' 'fin-*'")
     a = ap.parse_args(argv)
     backend = default_backends()[a.agent]
     if (h := backend.health()) != "ok":
         sys.exit(f"{a.agent} model is {h} ({backend.base_url})")
-    tasks = load_tasks(a.tasks)
+    tasks = select(load_tasks(a.tasks), a.only)
+    if not tasks:
+        sys.exit("no tasks selected")
     config = {"name": a.name, "agent": a.agent, "base_url": backend.base_url, "temperature": a.temperature,
-              "repeats": a.repeats, "max_tokens": a.max_tokens, "n_tasks": len(tasks)}
+              "repeats": a.repeats, "max_tokens": a.max_tokens, "n_tasks": len(tasks),
+              "only": a.only or "all"}
     with closing(audit.connect()) as con, GpuSampler() as gpu:
         results = run_suite(tasks, backend, a.repeats, a.temperature, a.max_tokens,
                             progress=lambda r: print(f"{'PASS' if r.passed else 'FAIL'}  {r.task_id}  {r.detail[:70]}",

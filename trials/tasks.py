@@ -35,6 +35,10 @@ class Task:
         if d["profile"] not in ALLOWED_PROFILES:
             raise ValueError(f"Invalid profile: {d['profile']}")
 
+        for t in d.get("tools", []):
+            if t.get("type") != "function" or "name" not in t.get("function", {}):
+                raise ValueError(f"task {d['id']}: tools must be OpenAI style "
+                                 '{"type": "function", "function": {"name": ...}}')
         if ("answer" in d["expect"]) == ("tool" in d["expect"]):
             raise ValueError("expect must have exactly one of 'answer' or 'tool'")
 

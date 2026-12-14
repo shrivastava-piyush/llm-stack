@@ -14,16 +14,10 @@ from pathlib import Path
 
 
 def fn(name: str, desc: str, props: dict, required: list) -> dict:
-    """Build OpenAI function schema."""
-    return {
-        "name": name,
-        "description": desc,
-        "parameters": {
-            "type": "object",
-            "properties": props,
-            "required": required,
-        },
-    }
+    """OpenAI-style tool schema (llama-server rejects bare function schemas)."""
+    return {"type": "function", "function": {
+        "name": name, "description": desc,
+        "parameters": {"type": "object", "properties": props, "required": required}}}
 
 
 def build_tools() -> list:
