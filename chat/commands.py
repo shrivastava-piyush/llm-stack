@@ -1,9 +1,11 @@
 """Chat commands for the Matrix bot (plan §8): pure logic, no Matrix code, so it is testable.
 
 Messages from the owner:
-  help | status | jobs | cancel <id> | cpu: <task> | local: <task> | anything else -> a GPU job
-Jobs created from chat are tracked in `chat_jobs` (same SQLite file as the job queue), so the bot can
-answer in the job's thread when it finishes, even after a restart.
+  help | status | jobs | cancel <id>
+  job: <task> | local: <task> | cpu: <task>   background job: "queued" notice, answer in a thread
+  anything else                               chat with the GPU model: direct reply, recent turns as context
+Both kinds run through the job queue (one audited path) and are tracked in `chat_jobs` (same SQLite file),
+so the bot can answer when they finish, even after a restart.
 """
 from __future__ import annotations
 
@@ -14,17 +16,22 @@ from dataclasses import dataclass
 
 from agent import jobs
 
-HELP = """Commands:
+HELP = """Just type to chat with the local GPU model.
+Commands:
+  job: <task>    longer task in the background; the answer comes in a thread
+  cpu: <task>    background task on the small CPU model
   status         local models and today's use
   jobs           recent jobs
-  cancel <id>    cancel a queued or running job
-  cpu: <task>    run on the small CPU model
-  local: <task>  run on the GPU model (same as plain text)
-Anything else becomes a job for the GPU model; the answer comes back in a thread."""
+  cancel <id>    cancel a queued or running job"""
+
+CHAT_SYSTEM = ("You are the owner's private assistant, running locally on their PC (llm-stack). "
+               "This is a phone chat: answer briefly and plainly unless asked for detail.")
+CHAT_HISTORY_TURNS = 4
 
 NOT_YET = {"review", "power"}  # planned commands (§8), not built yet
 MAX_REPLY_CHARS = 30_000       # Matrix events are limited to 64 KiB
-RATE_LIMIT = (10, 600.0)       # at most 10 new jobs per 10 minutes
+RATE_LIMIT = (10, 600.0)       # background jobs: at most 10 per 10 minutes
+CHAT_RATE_LIMIT = (30, 600.0)  # chat messages: at most 30 per 10 minutes
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS chat_jobs (
@@ -32,24 +39,45 @@ CREATE TABLE IF NOT EXISTS chat_jobs (
     room_id TEXT NOT NULL,
     event_id TEXT NOT NULL,      -- the owner's message: answers go in its thread
     created REAL NOT NULL,
-    notified INTEGER NOT NULL DEFAULT 0
+    notified INTEGER NOT NULL DEFAULT 0,
+    threaded INTEGER NOT NULL DEFAULT 1,  -- 1: background job (thread answer), 0: chat (direct reply)
+    user_text TEXT                         -- the owner's message as typed (chat history)
 )"""
+COLUMNS = {"threaded": "INTEGER NOT NULL DEFAULT 1", "user_text": "TEXT"}  # added after the first version
 
 
 @dataclass(frozen=True)
 class Outgoing:
     text: str
     job_id: int | None = None    # set when the message created a job
+    quiet: bool = False          # nothing to send now (chat: the answer comes when the job ends)
 
 
 def init(con: sqlite3.Connection) -> None:
     jobs.init(con)
     con.execute(SCHEMA)
+    have = {row[1] for row in con.execute("PRAGMA table_info(chat_jobs)")}
+    for col, decl in COLUMNS.items():
+        if col not in have:
+            con.execute(f"ALTER TABLE chat_jobs ADD COLUMN {col} {decl}")
     con.commit()
 
 
-def recent_job_count(con: sqlite3.Connection, now: float, window_s: float) -> int:
-    return con.execute("SELECT COUNT(*) FROM chat_jobs WHERE created >= ?", (now - window_s,)).fetchone()[0]
+def recent_job_count(con: sqlite3.Connection, now: float, window_s: float, threaded: bool = True) -> int:
+    return con.execute("SELECT COUNT(*) FROM chat_jobs WHERE created >= ? AND threaded = ?",
+                       (now - window_s, int(threaded))).fetchone()[0]
+
+
+def chat_prompt(con: sqlite3.Connection, room_id: str, text: str) -> str:
+    """The new message, preceded by the last few finished chat turns in this room."""
+    rows = con.execute(
+        "SELECT c.user_text, j.result FROM chat_jobs c JOIN jobs j ON j.id = c.job_id WHERE c.room_id = ?"
+        " AND c.threaded = 0 AND j.status = 'done' ORDER BY c.job_id DESC LIMIT ?",
+        (room_id, CHAT_HISTORY_TURNS)).fetchall()
+    if not rows:
+        return text
+    turns = "\n\n".join(f"Owner: {u}\nAssistant: {r}" for u, r in reversed(rows))
+    return f"Recent conversation:\n\n{turns}\n\nOwner: {text}"
 
 
 def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
@@ -72,19 +100,24 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
                         else f"job {arg[0]}: nothing to cancel")
     if word in NOT_YET:
         return Outgoing(f"'{word}' is planned but not built yet")
-    agent, prompt = "gpu", msg
-    for prefix, a in (("cpu:", "cpu"), ("local:", "gpu")):
+    agent, prompt, threaded = "gpu", msg, False
+    for prefix, a in (("job:", "gpu"), ("local:", "gpu"), ("cpu:", "cpu")):
         if msg.lower().startswith(prefix):
-            agent, prompt = a, msg[len(prefix):].strip()
+            agent, prompt, threaded = a, msg[len(prefix):].strip(), True
     if not prompt:
         return Outgoing("empty task")
-    limit, window = RATE_LIMIT
-    if recent_job_count(con, now, window) >= limit:
-        return Outgoing(f"rate limit: at most {limit} jobs per {window / 60:.0f} minutes")
-    job_id = jobs.submit(con, agent, prompt)
-    con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created) VALUES (?,?,?,?)",
-                (job_id, room_id, event_id, now))
+    limit, window = RATE_LIMIT if threaded else CHAT_RATE_LIMIT
+    if recent_job_count(con, now, window, threaded) >= limit:
+        return Outgoing(f"rate limit: at most {limit} {'jobs' if threaded else 'messages'} per {window / 60:.0f} minutes")
+    if threaded:
+        job_id = jobs.submit(con, agent, prompt)
+    else:
+        job_id = jobs.submit(con, agent, chat_prompt(con, room_id, prompt), system=CHAT_SYSTEM)
+    con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text)"
+                " VALUES (?,?,?,?,?,?)", (job_id, room_id, event_id, now, int(threaded), prompt))
     con.commit()
+    if not threaded:
+        return Outgoing("", job_id, quiet=True)
     return Outgoing(f"job {job_id} queued on the {agent.upper()} model", job_id)
 
 
@@ -102,15 +135,16 @@ class Finished:
     room_id: str
     event_id: str
     text: str
+    threaded: bool
 
 
 def finished(con: sqlite3.Connection) -> list[Finished]:
     """Chat jobs that ended (done / failed / cancelled) and are not reported yet."""
     rows = con.execute(
-        "SELECT c.job_id, c.room_id, c.event_id FROM chat_jobs c JOIN jobs j ON j.id = c.job_id"
+        "SELECT c.job_id, c.room_id, c.event_id, c.threaded FROM chat_jobs c JOIN jobs j ON j.id = c.job_id"
         " WHERE c.notified = 0 AND j.status IN ('done', 'failed', 'cancelled') ORDER BY c.job_id").fetchall()
     out = []
-    for job_id, room_id, event_id in rows:
+    for job_id, room_id, event_id, threaded in rows:
         job = jobs.get(con, job_id)
         if job.status == "done":
             text = job.result or ""
@@ -118,7 +152,7 @@ def finished(con: sqlite3.Connection) -> list[Finished]:
                 text = text[:MAX_REPLY_CHARS] + f"\n\n[cut at {MAX_REPLY_CHARS} characters]"
         else:
             text = f"job {job_id} {job.status}" + (f": {job.error}" if job.error else "")
-        out.append(Finished(job_id, room_id, event_id, text))
+        out.append(Finished(job_id, room_id, event_id, text, bool(threaded)))
     return out
 
 

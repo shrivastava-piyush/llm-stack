@@ -2,7 +2,7 @@
 
 - Talks to the local Tuwunel over 127.0.0.1 (no TLS needed on the same host).
 - Accepts messages only from the owner account, only in its direct room; ignores history from before start.
-- Each job's answer is posted in the thread of the message that created it.
+- Plain messages are a chat (typing indicator, direct reply); `job:` / `cpu:` tasks answer in a thread.
 Secrets/state in ~/llm-data/matrix/: accounts.json (from setup), session.json, state.json.
 
 Run: .venv/bin/python -m chat.bot   (service: deploy/systemd-user/llm-chat-bot.service)
@@ -39,6 +39,10 @@ def write_private(path: Path, data: dict) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(data, f, indent=1)
+
+
+def direct_reply(event_id: str, text: str) -> dict:
+    return {"msgtype": "m.text", "body": text, "m.relates_to": {"m.in_reply_to": {"event_id": event_id}}}
 
 
 def thread_reply(root_event_id: str, text: str) -> dict:
@@ -89,7 +93,10 @@ class Bot:
         if event.sender != self.owner or room.room_id != self.state.get("room_id"):
             return
         out = commands.handle(self.con, event.body, room.room_id, event.event_id, self.status_text)
-        await self.client.room_send(room.room_id, "m.room.message", thread_reply(event.event_id, out.text))
+        if out.quiet:  # chat: show "typing" until the answer is posted
+            await self.client.room_typing(room.room_id, True, timeout=120_000)
+        else:
+            await self.client.room_send(room.room_id, "m.room.message", thread_reply(event.event_id, out.text))
 
     async def on_invite(self, room: MatrixRoom, event: InviteMemberEvent) -> None:
         if event.sender == self.owner and event.state_key == self.me["user_id"]:
@@ -98,7 +105,10 @@ class Bot:
     async def report_finished(self) -> None:
         while True:
             for f in commands.finished(self.con):
-                r = await self.client.room_send(f.room_id, "m.room.message", thread_reply(f.event_id, f.text))
+                content = (thread_reply if f.threaded else direct_reply)(f.event_id, f.text)
+                r = await self.client.room_send(f.room_id, "m.room.message", content)
+                if not f.threaded:
+                    await self.client.room_typing(f.room_id, False)
                 if getattr(r, "event_id", None):
                     commands.mark_notified(self.con, f.job_id)
             await asyncio.sleep(POLL_S)
