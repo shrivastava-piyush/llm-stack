@@ -58,8 +58,9 @@
 - First measurement: CUDA total 24126 MiB, free 23847 MiB (desktop on the GPU) -> GPU budget 23.29 GiB (was 23.5
   assumed). 256K still fits for Gemma 4 26B-A4B (22.1 GiB, f16 KV) and Qwen3.5-35B-A3B (20.0 GiB, q8 KV).
 
+- 2026-12-13: download of the calibration models approved (gpt-oss-20b MXFP4, Qwen3.5-35B-A3B UD-IQ4_XS, Qwen3.5-4B Q4_K_M) via `scripts/fetch-models.sh`; Gemma 4 26B not requested.
+
 ### Blocked on user
-- Calibration runs need 3–5 model downloads (~12–20 GB each): user's go-ahead.
 - Room thermal fit needs the USB room sensor (hardware).
 - CPU agent RAM budget: keep 5 GiB (only Qwen3.5-4B fits with long context) or allow ~8 GiB (Qwen3.5-9B / Gemma 4 E4B fit)?
 - GNOME on the 3090 uses 279 MiB today (measured); moving the monitor to the iGPU frees it.
