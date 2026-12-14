@@ -129,9 +129,11 @@
   `chat/` bot as user service (owner only, own room, job answers in threads, rate limit 10/10 min).
   Verified end to end over the Matrix API as the owner: `status` and a GPU job (17 x 23 -> 391) answered in threads.
 
+- 2026-12-14: HTTPS for chat: owner enabled tailnet HTTPS certs + operator; `tailscale serve` (tailnet only) ->
+  Tuwunel; /.well-known/matrix/client set for Element X discovery. Bot survives Tuwunel restarts.
+
 ### Blocked on user
-- Phone access (step 6): (1) Tailscale admin console -> DNS -> enable HTTPS certificates; (2) `! sudo tailscale set --operator=$USER`
-  (lets Claude run `tailscale serve` without sudo); (3) iPhone: Tailscale app (same account) + Element X.
+- Phone: sign in to Element X on the iPhone (Tailscale app on) and accept the "llm-stack" invite.
 
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).

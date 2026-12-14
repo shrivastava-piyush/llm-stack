@@ -15,3 +15,6 @@ enable = false                  # private server: no other Matrix servers
 [global.registration]
 enable = false                  # setup.sh turns it on with a token only while creating the two accounts
 token_file = "/data/registration-token"
+
+[global.well_known]
+client = "https://@SERVER_NAME@"   # Element X discovers the server here (HTTPS via `tailscale serve`)
