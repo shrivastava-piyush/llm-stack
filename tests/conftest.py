@@ -18,6 +18,7 @@ LLAMA_REPLY = {  # shape of a llama-server /v1/chat/completions response
 class FakeLlama(BaseHTTPRequestHandler):
     seen: list[dict] = []
     reply: dict = LLAMA_REPLY
+    queue: list[dict] = []  # replies served in order before falling back to `reply`
 
     def do_GET(self):
         self.send_response(200 if self.path == "/health" else 404)
@@ -26,7 +27,7 @@ class FakeLlama(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeLlama.seen.append(body)
-        out = json.dumps(FakeLlama.reply).encode()
+        out = json.dumps(FakeLlama.queue.pop(0) if FakeLlama.queue else FakeLlama.reply).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -42,5 +43,6 @@ def backend():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     FakeLlama.seen = []
     FakeLlama.reply = LLAMA_REPLY
+    FakeLlama.queue = []
     yield Backend("gpu", f"http://127.0.0.1:{srv.server_port}")
     srv.shutdown()
