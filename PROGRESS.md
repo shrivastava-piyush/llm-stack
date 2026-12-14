@@ -34,7 +34,7 @@
 - `deploy/root-setup.sh` + `deploy/systemd/gpu-power-cap.service`: all build-step-1 root work in one idempotent script
   (CUDA toolkit 12.4 from Ubuntu, ninja, ccache, nvme-cli, sqlite3, NVIDIA Container Toolkit, apt blacklist,
   journald 2 GB, 200 W power cap at boot, Docker GPU runtime, watchdog if the chipset supports it, SMART + SSH checks).
-- llama.cpp cloned to `~/llm-data/src/llama.cpp` at tag b13253; CPU build running (`build-cpu/`).
+- llama.cpp cloned to `~/llm-data/src/llama.cpp` at tag b13253; CPU build done (`build-cpu/bin`: llama-server, llama-bench, llama-cli; web UI assets not downloaded, API only).
 - Decision recorded in the plan (§0b, §4b): one always-on hub, short-lived worker agents with fresh contexts,
   hub state in SQLite.
 - `uv` not needed yet (plain venv works); left out of the root script.
