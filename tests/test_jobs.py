@@ -1,0 +1,177 @@
+import sqlite3
+import time
+
+import pytest
+
+from agent.jobs import (
+    init,
+    submit,
+    get,
+    claim,
+    finish,
+    fail,
+    cancel,
+    requeue_stale,
+    counts,
+    MAX_DEPTH,
+)
+
+
+@pytest.fixture
+def db(tmp_path):
+    path = tmp_path / "jobs.db"
+    con = sqlite3.connect(str(path))
+    con.row_factory = sqlite3.Row
+    init(con)
+    yield con
+    con.close()
+
+
+def test_submit_get_roundtrip_and_defaults(db):
+    job_id = submit(db, agent="gpu", prompt="hello")
+    job = get(db, job_id)
+    assert job is not None
+    assert job.agent == "gpu"
+    assert job.prompt == "hello"
+    assert job.system == ""
+    assert job.max_tokens == 4096
+    assert job.status == "queued"
+    assert job.attempts == 0
+    assert job.parent_id is None
+    assert job.depth == 0
+
+
+def test_invalid_agent_raises(db):
+    with pytest.raises(ValueError):
+        submit(db, agent="invalid", prompt="x")
+
+
+def test_depth_and_parent(db):
+    parent_id = submit(db, agent="cpu", prompt="parent")
+    child_id = submit(db, agent="cpu", prompt="child", parent_id=parent_id)
+    child = get(db, child_id)
+    assert child.depth == 1
+    # Exceed MAX_DEPTH
+    cur_id = child_id
+    for _ in range(MAX_DEPTH - 1):  # depths 2..MAX_DEPTH are allowed
+        cur_id = submit(db, agent="cpu", prompt="next", parent_id=cur_id)
+    with pytest.raises(ValueError):
+        submit(db, agent="cpu", prompt="too deep", parent_id=cur_id)
+
+
+def test_missing_parent_raises(db):
+    with pytest.raises(ValueError):
+        submit(db, agent="gpu", prompt="orphan", parent_id=9999)
+
+
+def test_claim_and_attempts(db):
+    job_id = submit(db, agent="gpu", prompt="claim me")
+    job = claim(db, "gpu")
+    assert job is not None
+    assert job.id == job_id
+    assert job.status == "running"
+    assert job.attempts == 1
+    # Claim again should return None
+    assert claim(db, "gpu") is None
+
+
+def test_two_connections_cannot_claim_same_job(tmp_path):
+    path = tmp_path / "jobs.db"
+    con1 = sqlite3.connect(str(path))
+    con1.row_factory = sqlite3.Row
+    init(con1)
+    submit(con1, agent="cpu", prompt="shared")
+    con2 = sqlite3.connect(str(path))
+    con2.row_factory = sqlite3.Row
+    # First connection claims
+    job1 = claim(con1, "cpu")
+    assert job1 is not None
+    # Second connection should see no queued job
+    assert claim(con2, "cpu") is None
+    con1.close()
+    con2.close()
+
+
+def test_finish(db):
+    job_id = submit(db, agent="gpu", prompt="finish me")
+    claim(db, "gpu")
+    finish(db, job_id, result="ok")
+    job = get(db, job_id)
+    assert job.status == "done"
+    assert job.result == "ok"
+
+
+def test_fail_without_retry_and_with_retry(db):
+    job_id = submit(db, agent="gpu", prompt="fail me")
+    claim(db, "gpu")
+    # Fail without retry
+    fail(db, job_id, error="oops")
+    job = get(db, job_id)
+    assert job.status == "failed"
+    # Submit again and fail with retry
+    job_id2 = submit(db, agent="gpu", prompt="retry me")
+    claim(db, "gpu")
+    fail(db, job_id2, error="again", retry=True, max_attempts=2)
+    job2 = get(db, job_id2)
+    assert job2.status == "queued"
+    # Fail again with retry but attempts already 1 < max_attempts
+    fail(db, job_id2, error="again", retry=True, max_attempts=2)
+    job2 = get(db, job_id2)
+    assert job2.status == "queued"
+    # Fail without retry to force failure
+    fail(db, job_id2, error="final", retry=False)
+    job2 = get(db, job_id2)
+    assert job2.status == "failed"
+
+
+def test_cancel(db):
+    queued_id = submit(db, agent="gpu", prompt="queued")
+    running_id = submit(db, agent="gpu", prompt="running")
+    claim(db, "gpu")  # claim queued_id
+    claim(db, "gpu")  # claim running_id
+    # Cancel queued
+    assert cancel(db, queued_id) is True
+    assert get(db, queued_id).status == "cancelled"
+    # Cancel running
+    assert cancel(db, running_id) is True
+    assert get(db, running_id).status == "cancelled"
+    # Cancel done
+    done_id = submit(db, agent="gpu", prompt="done")
+    claim(db, "gpu")
+    finish(db, done_id, result="ok")
+    assert cancel(db, done_id) is False
+    assert get(db, done_id).status == "done"
+
+
+def test_requeue_stale(db):
+    """Only running jobs idle longer than the threshold go back to the queue."""
+    stale = submit(db, agent="gpu", prompt="stale")
+    claim(db, "gpu")
+    fresh = submit(db, agent="gpu", prompt="fresh")
+    claim(db, "gpu")
+    db.execute("UPDATE jobs SET updated = ? WHERE id = ?", (time.time() - 1000, stale))
+    db.commit()
+    assert requeue_stale(db, older_than_s=2000) == 0
+    assert requeue_stale(db, older_than_s=500) == 1
+    assert get(db, stale).status == "queued"
+    assert get(db, fresh).status == "running"
+
+
+def test_counts(db):
+    # Initially empty
+    assert counts(db) == {}
+    # Add jobs
+    ids = [submit(db, agent="gpu", prompt=f"job{i}") for i in range(3)]
+    # Claim one
+    claim(db, "gpu")
+    # Finish one
+    finish(db, ids[0], result="ok")
+    # Fail one
+    claim(db, "gpu")
+    fail(db, ids[1], error="bad")
+    # Cancel one
+    cancel(db, ids[2])
+    c = counts(db)
+    assert c["done"] == 1
+    assert c["failed"] == 1
+    assert c["cancelled"] == 1

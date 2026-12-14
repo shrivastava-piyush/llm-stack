@@ -71,6 +71,10 @@
   (low SM clock)? needs one run at a higher cap (owner's sudo) to separate cap loss from efficiency.
 - 2026-12-13: delegation live: llama-server (gpt-oss, 2 x 128K) answers `ask_local`, ~129 tok/s.
 
+- 2026-12-13: first delegated module: `agent/jobs.py` (SQLite job queue) and its tests drafted by local gpt-oss
+  (~55 s GPU time); Claude reviewed: fixed 3 bugs in the module (lastrowid, stale claim result, no rollback) and
+  2 wrong tests. Next: worker loop (claim -> ask -> finish) and `submit_job` / `job_status` MCP tools.
+
 ### Blocked on user
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).

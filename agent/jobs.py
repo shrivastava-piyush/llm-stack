@@ -1,0 +1,284 @@
+"""
+A durable job queue backed by SQLite.
+
+All functions expect an open :class:`sqlite3.Connection` passed as the first
+argument. Stdlib only. Drafted by the local gpt-oss-20b via ask_local, reviewed and fixed by Claude.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from dataclasses import dataclass
+
+# --------------------------------------------------------------------------- #
+# Schema and constants
+# --------------------------------------------------------------------------- #
+
+SCHEMA: str = """
+CREATE TABLE IF NOT EXISTS jobs (
+    id          INTEGER PRIMARY KEY,
+    created     REAL NOT NULL,
+    updated     REAL NOT NULL,
+    agent       TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    prompt      TEXT NOT NULL,
+    system      TEXT NOT NULL,
+    max_tokens  INTEGER NOT NULL,
+    result      TEXT,
+    error       TEXT,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    parent_id   INTEGER,
+    depth       INTEGER NOT NULL DEFAULT 0
+);
+"""
+
+# Index to speed up common queries
+INDEX: str = """
+CREATE INDEX IF NOT EXISTS idx_jobs_status_agent_id
+ON jobs(status, agent, id);
+"""
+
+MAX_DEPTH: int = 3
+
+# --------------------------------------------------------------------------- #
+# Data model
+# --------------------------------------------------------------------------- #
+
+@dataclass(frozen=True)
+class Job:
+    """Represents a row in the jobs table."""
+    id: int
+    created: float
+    updated: float
+    agent: str
+    status: str
+    prompt: str
+    system: str
+    max_tokens: int
+    result: str | None
+    error: str | None
+    attempts: int
+    parent_id: int | None
+    depth: int
+
+    @staticmethod
+    def from_row(row: sqlite3.Row | tuple) -> "Job":
+        """Create a :class:`Job` from a SQLite row or tuple."""
+        if isinstance(row, sqlite3.Row):
+            return Job(
+                id=row["id"],
+                created=row["created"],
+                updated=row["updated"],
+                agent=row["agent"],
+                status=row["status"],
+                prompt=row["prompt"],
+                system=row["system"],
+                max_tokens=row["max_tokens"],
+                result=row["result"],
+                error=row["error"],
+                attempts=row["attempts"],
+                parent_id=row["parent_id"],
+                depth=row["depth"],
+            )
+        # Assume tuple order matches table definition
+        return Job(*row)
+
+
+# --------------------------------------------------------------------------- #
+# Helper functions
+# --------------------------------------------------------------------------- #
+
+def _now() -> float:
+    """Return the current time as a float timestamp."""
+    return time.time()
+
+
+# --------------------------------------------------------------------------- #
+# Public API
+# --------------------------------------------------------------------------- #
+
+def init(con: sqlite3.Connection) -> None:
+    """Create the jobs table and index."""
+    con.executescript(SCHEMA + INDEX)
+    con.commit()
+
+
+def submit(
+    con: sqlite3.Connection,
+    agent: str,
+    prompt: str,
+    system: str = "",
+    max_tokens: int = 4096,
+    parent_id: int | None = None,
+) -> int:
+    """
+    Insert a new job into the queue.
+
+    Returns the new job's id.
+    Raises :class:`ValueError` if the agent is invalid or the depth exceeds
+    :data:`MAX_DEPTH`.
+    """
+    if agent not in ("gpu", "cpu"):
+        raise ValueError("agent must be 'gpu' or 'cpu'")
+
+    depth = 0
+    if parent_id is not None:
+        parent = get(con, parent_id)
+        if parent is None:
+            raise ValueError(f"parent job {parent_id} does not exist")
+        depth = parent.depth + 1
+        if depth > MAX_DEPTH:
+            raise ValueError(f"job depth {depth} exceeds MAX_DEPTH {MAX_DEPTH}")
+
+    now = _now()
+    cur = con.execute(
+        """
+        INSERT INTO jobs
+        (created, updated, agent, status, prompt, system, max_tokens,
+         parent_id, depth)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            now,
+            now,
+            agent,
+            "queued",
+            prompt,
+            system,
+            max_tokens,
+            parent_id,
+            depth,
+        ),
+    )
+    con.commit()
+    return cur.lastrowid
+
+
+def get(con: sqlite3.Connection, job_id: int) -> Job | None:
+    """Return the job with the given id, or ``None`` if it does not exist."""
+    cur = con.execute(
+        "SELECT * FROM jobs WHERE id = ?", (job_id,)
+    )
+    row = cur.fetchone()
+    return Job.from_row(row) if row else None
+
+
+def claim(con: sqlite3.Connection, agent: str) -> Job | None:
+    """
+    Atomically claim the oldest queued job for *agent*.
+
+    Returns the claimed :class:`Job` or ``None`` if no job is available.
+    """
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        row = con.execute(
+            "SELECT id FROM jobs WHERE status = 'queued' AND agent = ? ORDER BY id LIMIT 1",
+            (agent,),
+        ).fetchone()
+        if row is not None:
+            con.execute(
+                "UPDATE jobs SET status = 'running', attempts = attempts + 1, updated = ? WHERE id = ?",
+                (_now(), row[0]),
+            )
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    return get(con, row[0]) if row is not None else None
+
+
+def finish(con: sqlite3.Connection, job_id: int, result: str) -> None:
+    """Mark the job as finished and store its result."""
+    now = _now()
+    con.execute(
+        """
+        UPDATE jobs
+        SET status = ?, result = ?, updated = ?
+        WHERE id = ?
+        """,
+        ("done", result, now, job_id),
+    )
+    con.commit()
+
+
+def fail(
+    con: sqlite3.Connection,
+    job_id: int,
+    error: str,
+    retry: bool = False,
+    max_attempts: int = 2,
+) -> None:
+    """
+    Mark the job as failed.
+
+    If *retry* is ``True`` and the job has not exceeded *max_attempts*,
+    it is returned to the queue; otherwise it is marked as failed.
+    """
+    now = _now()
+    job = get(con, job_id)
+    if job is None:
+        return  # silently ignore unknown job
+
+    new_status = "queued" if retry and job.attempts < max_attempts else "failed"
+    con.execute(
+        """
+        UPDATE jobs
+        SET status = ?, error = ?, updated = ?
+        WHERE id = ?
+        """,
+        (new_status, error, now, job_id),
+    )
+    con.commit()
+
+
+def cancel(con: sqlite3.Connection, job_id: int) -> bool:
+    """
+    Cancel a queued or running job.
+
+    Returns ``True`` if the job was cancelled, ``False`` otherwise.
+    """
+    job = get(con, job_id)
+    if job is None or job.status not in ("queued", "running"):
+        return False
+
+    now = _now()
+    con.execute(
+        """
+        UPDATE jobs
+        SET status = ?, updated = ?
+        WHERE id = ?
+        """,
+        ("cancelled", now, job_id),
+    )
+    con.commit()
+    return True
+
+
+def requeue_stale(con: sqlite3.Connection, older_than_s: float) -> int:
+    """
+    Requeue running jobs that have been running longer than *older_than_s*.
+
+    Returns the number of jobs requeued.
+    """
+    threshold = _now() - older_than_s
+    cur = con.execute(
+        """
+        UPDATE jobs
+        SET status = ?, updated = ?
+        WHERE status = ? AND updated < ?
+        """,
+        ("queued", _now(), "running", threshold),
+    )
+    con.commit()
+    return cur.rowcount
+
+
+def counts(con: sqlite3.Connection) -> dict[str, int]:
+    """Return a mapping of status to the number of jobs in that status."""
+    cur = con.execute(
+        """
+        SELECT status, COUNT(*) FROM jobs GROUP BY status
+        """
+    )
+    return {row[0]: row[1] for row in cur}
