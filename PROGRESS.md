@@ -76,6 +76,11 @@
   2 wrong tests. Then `agent/worker.py` (gpt-oss draft; Claude fixed the audit-table bug) and MCP `submit_job` / `job_status`;
   verified live: MCP submit -> worker -> gpt-oss -> result. Next: user systemd units for server + worker, hub schedules.
 
+- 2026-12-13: Qwen3.5-35B-A3B UD-IQ4_XS measured (200 W, q8 KV): 132 / 127 / 106 tok/s at depth 0 / 4K / 16K
+  (gpt-oss 123 / 112 / 86, so Qwen wins and degrades less with depth). Joint fit: bw efficiency 0.356, rms 13.1%;
+  max 56 C. VRAM at 2 x 256K: llama-server 23362 MiB measured vs 22.67 GiB simulated (sim 0.6% low).
+  The GPU agent now serves Qwen3.5-35B (`scripts/serve-gpu.sh` default).
+
 ### Blocked on user
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).
