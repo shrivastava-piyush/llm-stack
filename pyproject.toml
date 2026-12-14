@@ -3,7 +3,7 @@ name = "llm-stack"
 version = "0.0.1"
 description = "Layered local LLM system: simulations (Layer A) first"
 requires-python = ">=3.11"
-dependencies = ["mcp>=2.3"]  # agent/ MCP server; sim/ is stdlib only
+dependencies = ["mcp>=2.3", "matrix-nio>=0.25"]  # agent/ MCP server, chat/ bot; sim/ is stdlib only
 
 [project.optional-dependencies]
 dev = ["pytest"]

@@ -124,7 +124,15 @@
 - 2026-12-14: one model-call wrapper `audit.audited_chat` (plan §9b); MCP tools, workers and the trial runner all
   go through it, so every call is in ~/llm-data/audit.db (trials as caller `trial:<name>`).
 
+- 2026-12-14: build step 6 (chat), PC side done: Tuwunel 2.1.0 in Docker (pinned by digest; 127.0.0.1:8008;
+  federation off; registration closed after creating `owner` + `llmbot`; secrets in ~/llm-data/matrix, 0600),
+  `chat/` bot as user service (owner only, own room, job answers in threads, rate limit 10/10 min).
+  Verified end to end over the Matrix API as the owner: `status` and a GPU job (17 x 23 -> 391) answered in threads.
+
 ### Blocked on user
+- Phone access (step 6): (1) Tailscale admin console -> DNS -> enable HTTPS certificates; (2) `! sudo tailscale set --operator=$USER`
+  (lets Claude run `tailscale serve` without sudo); (3) iPhone: Tailscale app (same account) + Element X.
+
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).
 - GNOME on the 3090 uses 279 MiB today (measured); moving the monitor to the iGPU frees it.

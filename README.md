@@ -21,6 +21,8 @@ Work in progress: only the simulation layer (`sim/`) exists so far.
 | `agent/backends.py`, `agent/audit.py` | llama-server client (stdlib); every model call logged to SQLite in `~/llm-data` |
 | `agent/jobs.py`, `agent/worker.py` | SQLite job queue; worker runs queued jobs on one local model |
 | `agent/mcp_server.py` | MCP server for Claude Code (`.mcp.json`): `ask_local`, `local_status`, `submit_job`, `job_status` |
+| `chat/commands.py`, `chat/bot.py` | Matrix bot: owner's phone <-> job queue (status, jobs, cancel, cpu:, answers in threads) |
+| `deploy/tuwunel/` | Tuwunel (Matrix server) in Docker on 127.0.0.1, config template + setup script |
 | `deploy/systemd-user/`, `deploy/install-user-units.sh` | User services: GPU and CPU model servers + their job workers, started at boot |
 | `scripts/fetch-models.sh`, `scripts/serve-{gpu,cpu}.sh` | Download models; start the GPU / CPU model on localhost |
 

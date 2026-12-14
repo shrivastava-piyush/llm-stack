@@ -1,0 +1,17 @@
+# Tuwunel (Matrix) config for llm-stack. The real file lives in ~/llm-data/tuwunel/tuwunel.toml
+# (written by deploy/tuwunel/setup.sh from this template; it contains your tailnet hostname).
+# Reachable only through Tailscale: Docker publishes it on 127.0.0.1, `tailscale serve` adds HTTPS.
+[global]
+server_name = "@SERVER_NAME@"   # this PC's MagicDNS name, e.g. pc.example-tailnet.ts.net (cannot change later)
+database_path = "/data/db"
+
+[global.http.listen]
+address = ["0.0.0.0"]           # inside the container; the host only publishes 127.0.0.1
+port = 8008
+
+[global.federation]
+enable = false                  # private server: no other Matrix servers
+
+[global.registration]
+enable = false                  # setup.sh turns it on with a token only while creating the two accounts
+token_file = "/data/registration-token"
