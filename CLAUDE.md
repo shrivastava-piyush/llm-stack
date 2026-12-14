@@ -7,6 +7,9 @@
 - Deterministic models only (no Monte Carlo); consumer-GPU data only (no datacenter studies).
 - Design for n consumer GPUs (this PC: n = 1); never hardcode a single GPU.
 - Mark every estimated number as an estimate (`sim/assumptions.py` for the simulator).
-- Senior role: plan and delegate; hand bulk work to the local GPU/CPU agents once they exist (`submit_job`, `ask_local`).
+- Senior role: plan and delegate. Claude budget is limited: when `local_status` shows the GPU model up,
+  hand bulk work to it with the `ask_local` MCP tool (drafts from a precise spec, boilerplate, tests,
+  summaries, first-pass reviews), giving it full context; then review and integrate its output.
+  Keep for Claude: design, decisions, review, tricky debugging. Start it: `scripts/serve-gpu.sh`.
 - Keep `PROGRESS.md` current: done, decisions, open questions, "Blocked on user".
 - Tests: `.venv/bin/pytest`

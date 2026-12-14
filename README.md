@@ -17,6 +17,10 @@ Work in progress: only the simulation layer (`sim/`) exists so far.
 | `sim/report.py` | Ranked table over model × quant × KV type × context × slots; markdown report |
 | `sim/assumptions.py` | Every estimated number, with a note (printed in the report) |
 | `sim/fetch_configs.py`, `sim/gguf_header.py` | Re-check configs; read GGUF headers (never weights) |
+| `sim/calibrate.py` | Runs `llama-bench` decode tests and fits the roofline's bandwidth efficiency |
+| `agent/backends.py`, `agent/audit.py` | llama-server client (stdlib); every model call logged to SQLite in `~/llm-data` |
+| `agent/mcp_server.py` | MCP server for Claude Code (`.mcp.json`): `ask_local`, `local_status` |
+| `scripts/fetch-models.sh`, `scripts/serve-gpu.sh` | Download calibration models; start the GPU model on localhost |
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install pytest

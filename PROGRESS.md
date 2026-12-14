@@ -60,6 +60,10 @@
 
 - 2026-12-13: download of the calibration models approved (gpt-oss-20b MXFP4, Qwen3.5-35B-A3B UD-IQ4_XS, Qwen3.5-4B Q4_K_M) via `scripts/fetch-models.sh`; Gemma 4 26B not requested.
 
+- 2026-12-13: delegation, first slice: `agent/` MCP server (`ask_local`, `local_status`) registered in `.mcp.json`;
+  every local call is audited in `~/llm-data/audit.db`. Next: `submit_job` / `job_status` on a SQLite job queue (hub).
+- 2026-12-13: `sim/calibrate.py` ready; runs once the models are downloaded.
+
 ### Blocked on user
 - Room thermal fit needs the USB room sensor (hardware).
 - CPU agent RAM budget: keep 5 GiB (only Qwen3.5-4B fits with long context) or allow ~8 GiB (Qwen3.5-9B / Gemma 4 E4B fit)?
