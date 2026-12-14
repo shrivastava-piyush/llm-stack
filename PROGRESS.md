@@ -50,8 +50,13 @@
   vram, roofline, report and thermal (one RC node per GPU) take a pool; CLIs take `--gpus N`. n = 1 results unchanged.
 - Open: row/tensor split (GPUs in parallel) not modelled; layer-granular fit across GPUs ignored (can lose ~1 layer/GPU).
 
+## Build step 1 done (owner ran deploy/root-setup.sh) — 2026-12-13
+- Verified: CUDA 12.4 (nvcc, host g++-13), nvidia-ctk + Docker `nvidia` runtime, nvme-cli, sqlite3, ninja, ccache;
+  GPU power limit 200 W with `gpu-power-cap.service` enabled; apt blacklist; journald 2 GB; hardware watchdog
+  (sp5100_tco) active with RuntimeWatchdogSec=60s.
+- llama.cpp CUDA build (sm_86) started in `~/llm-data/src/llama.cpp/build-cuda`.
+
 ### Blocked on user
-- Run `sudo bash ~/llm-stack/deploy/root-setup.sh` (CUDA toolkit for the GPU build, power cap, etc.).
 - Calibration runs need 3–5 model downloads (~12–20 GB each): user's go-ahead.
 - Room thermal fit needs the USB room sensor (hardware).
 - CPU agent RAM budget: keep 5 GiB (only Qwen3.5-4B fits with long context) or allow ~8 GiB (Qwen3.5-9B / Gemma 4 E4B fit)?
