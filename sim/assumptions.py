@@ -27,7 +27,7 @@ ASSUMPTIONS: dict[str, tuple[float, str, str]] = {
     "gpu_peak_tflops": (71.0, "TFLOPS", "spec: FP16 tensor with FP32 accumulate, dense"),
     "gpu_compute_efficiency": (0.40, "fraction", "estimate; only matters at large batch"),
     "cpu_peak_bw_gbs": (76.8, "GB/s", "spec: DDR5-4800 x 2 channels x 8 bytes"),
-    "cpu_bw_efficiency": (0.65, "fraction", "estimate: one CCD's fabric link limits reads below DRAM peak; CALIBRATE"),
+    "cpu_bw_efficiency": (0.532, "fraction", "FITTED 2026-12-13 (sim/calibrate.py): Qwen3.5-4B Q4_K_M, 8 threads, q8 KV, depth 0-16K, rms err 11.5%"),
     "cpu_peak_tflops": (2.2, "TFLOPS", "estimate: 8 Zen 5 cores x ~4.3 GHz x 64 FP32 FLOP/cycle (AVX-512)"),
     "cpu_compute_efficiency": (0.30, "fraction", "estimate"),
     # power cap -> fraction of bandwidth still delivered (memory-bound decode). CALIBRATE.

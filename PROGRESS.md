@@ -84,6 +84,10 @@
 - 2026-12-13: `deploy/systemd-user/` units for the GPU server and worker + `deploy/install-user-units.sh`
   (no sudo); the worker now waits while the model is loading instead of failing jobs.
 
+- 2026-12-13: CPU measured: Qwen3.5-4B Q4_K_M, 8 threads, q8 KV: 16.0 / 14.2 / 11.2 tok/s at depth 0 / 4K / 16K;
+  fitted cpu bw efficiency 0.532 (was a 0.65 guess). All three models lose speed with depth faster than the
+  roofline predicts (+17 to +28% error at 16K): next sim item is an attention-time term, fitted on these runs.
+
 ### Blocked on user
 - Switch the hand-started server/worker to the services: `! kill $(pgrep -x llama-server) $(pgrep -f "[a]gent.worker") ; ~/llm-stack/deploy/install-user-units.sh`
   and, to start at boot without logging in, `! sudo loginctl enable-linger $USER`.
