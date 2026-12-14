@@ -100,7 +100,9 @@ def match(matcher: Any, value: Any) -> bool:
         return value == matcher
 
 
-def load_tasks(path: Path) -> list[Task]:
+def load_tasks(path: Path | str) -> list[Task]:
+    """Tasks from one JSON file (a list) or every *.json in a directory, sorted; ids must be unique."""
+    path = Path(path)
     tasks = []
     seen_ids = set()
 

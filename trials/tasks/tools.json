@@ -1,0 +1,1162 @@
+[
+ {
+  "id": "tool-price-eur",
+  "profile": "finance",
+  "prompt": "What is Microsoft's latest share price in EUR?",
+  "expect": {
+   "tool": "get_price",
+   "args": {
+    "ticker": "MSFT",
+    "currency": "EUR"
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "tool-price-tsla",
+  "profile": "finance",
+  "prompt": "How much is Tesla stock right now?",
+  "expect": {
+   "tool": "get_price",
+   "args": {
+    "ticker": "TSLA"
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "tool-history-30",
+  "profile": "finance",
+  "prompt": "Show me NVIDIA's closing prices for the last 30 days.",
+  "expect": {
+   "tool": "get_history",
+   "args": {
+    "ticker": "NVDA",
+    "days": {
+     "number": 30
+    }
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "tool-history-week",
+  "profile": "finance",
+  "prompt": "How did SPY do over the last week? Get the daily closes.",
+  "expect": {
+   "tool": "get_history",
+   "args": {
+    "ticker": "SPY",
+    "days": {
+     "one_of": [
+      5,
+      7
+     ]
+    }
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "tool-search-ecb",
+  "profile": "research",
+  "prompt": "Find recent news on the ECB interest rate decision.",
+  "expect": {
+   "tool": "web_search",
+   "args": {
+    "query": {
+     "contains": "ECB"
+    }
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "tool-search-release",
+  "profile": "research",
+  "prompt": "Search the web for when Qwen3.5 was released.",
+  "expect": {
+   "tool": "web_search",
+   "args": {
+    "query": {
+     "contains": "qwen"
+    }
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "tool-read-main",
+  "profile": "software",
+  "prompt": "Open src/app/main.py and tell me what it does.",
+  "expect": {
+   "tool": "read_file",
+   "args": {
+    "path": {
+     "regex": "^(\\./)?src/app/main\\.py$"
+    }
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "tool-read-config",
+  "profile": "software",
+  "prompt": "Read config/settings.yaml.",
+  "expect": {
+   "tool": "read_file",
+   "args": {
+    "path": {
+     "regex": "^(\\./)?config/settings\\.yaml$"
+    }
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "tool-run-tests",
+  "profile": "software",
+  "prompt": "Run the tests in tests/test_api.py.",
+  "expect": {
+   "tool": "run_tests",
+   "args": {
+    "path": {
+     "contains": "tests/test_api.py"
+    }
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "tool-restraint-math",
+  "profile": "general",
+  "system": "Answer briefly. End with the final answer as a plain number.",
+  "prompt": "What is 15% of 80?",
+  "expect": {
+   "answer": {
+    "number": 12
+   }
+  },
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_price",
+     "description": "Latest price of a stock or ETF",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "USD",
+         "EUR"
+        ]
+       }
+      },
+      "required": [
+       "ticker"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "get_history",
+     "description": "Daily closing prices for the last N days",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ticker": {
+        "type": "string"
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "ticker",
+       "days"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web_search",
+     "description": "Search the web",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "read_file",
+     "description": "Read a text file from the job folder",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "run_tests",
+     "description": "Run pytest on a path",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     }
+    }
+   }
+  ]
+ }
+]

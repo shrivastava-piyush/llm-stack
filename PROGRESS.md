@@ -107,7 +107,13 @@
   Qwen's draft had 5 bugs (task kind, pass-bar lookup, base_url, dict vs Rate, failure truncation): rewritten.
   Delegation lesson so far: local drafts are good for focused pure functions (stats, worker, queue) and weak for
   glue code that ties several modules together; give those small specs or write them directly.
-  Next: first known-answer task set (answers checked by code, not by eye).
+  Slice 4: first task set `trials/tasks/` (24 tasks: 14 known-answer, 10 tool-choice incl. 1 restraint task; every
+  expected number computed in Python). First trial round (temperature 0, 1 repeat):
+  - GPU Qwen3.5-35B UD-IQ4_XS: 24/24 (tool calls 9/9, answers 15/15), median 121 tok/s, 6.6 s mean latency. PASS.
+  - CPU Qwen3.5-4B Q4_K_M: 22/24 (tool calls 9/9, answers 13/15: CAGR 17.0 instead of 16.5, 44 days instead of
+    45, both genuine), 17 tok/s. PASS (bar 80%).
+  24 tasks give wide CIs (overall 86-100%): grow the set to ~100 harder tasks before comparing configs (McNemar).
+  Next: more and harder tasks (multi-step, ambiguous tool choice, long context), speed/VRAM/temp/Wh in the scorecard.
 
 ### Blocked on user
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
