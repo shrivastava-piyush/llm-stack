@@ -21,7 +21,8 @@ for entry in "${FILES[@]}"; do
     echo "ok (cached)  $(basename "$out")"; continue
   fi
   echo "fetch        $(basename "$out")"
-  curl -fL --retry 5 --retry-delay 10 -C - -o "$out" "$url"
+  # HTTP/1.1: HF CDN sometimes resets HTTP/2 streams (curl exit 92); resume on any error
+  curl -fL --http1.1 --retry 20 --retry-all-errors --retry-delay 10 -C - -o "$out" "$url"
   got=$(stat -c %s "$out")
   [[ $got -eq $size ]] || { echo "SIZE MISMATCH $out: $got != $size" >&2; exit 1; }
   echo "ok           $(basename "$out")"
