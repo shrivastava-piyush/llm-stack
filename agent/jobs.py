@@ -7,9 +7,11 @@ argument. Stdlib only. Drafted by the local gpt-oss-20b via ask_local, reviewed 
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 # --------------------------------------------------------------------------- #
 # Schema and constants
@@ -40,6 +42,7 @@ ON jobs(status, agent, id);
 """
 
 MAX_DEPTH: int = 3
+DEFAULT_DB = Path(os.environ.get("LLM_JOBS_DB", Path.home() / "llm-data/jobs.db"))
 
 # --------------------------------------------------------------------------- #
 # Data model

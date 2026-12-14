@@ -19,7 +19,8 @@ Work in progress: only the simulation layer (`sim/`) exists so far.
 | `sim/fetch_configs.py`, `sim/gguf_header.py` | Re-check configs; read GGUF headers (never weights) |
 | `sim/calibrate.py` | Runs `llama-bench` decode tests and fits the roofline's bandwidth efficiency |
 | `agent/backends.py`, `agent/audit.py` | llama-server client (stdlib); every model call logged to SQLite in `~/llm-data` |
-| `agent/mcp_server.py` | MCP server for Claude Code (`.mcp.json`): `ask_local`, `local_status` |
+| `agent/jobs.py`, `agent/worker.py` | SQLite job queue; worker runs queued jobs on one local model |
+| `agent/mcp_server.py` | MCP server for Claude Code (`.mcp.json`): `ask_local`, `local_status`, `submit_job`, `job_status` |
 | `scripts/fetch-models.sh`, `scripts/serve-gpu.sh` | Download calibration models; start the GPU model on localhost |
 
 ```sh

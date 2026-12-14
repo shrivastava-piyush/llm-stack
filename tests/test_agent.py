@@ -1,48 +1,11 @@
-import json
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
 import pytest
 
-from agent import audit
+import sqlite3
+
+from agent import audit, jobs
 from agent.backends import Backend, BackendError, chat, parse_reply
-from agent.mcp_server import ask, build_server, status
-
-LLAMA_REPLY = {  # shape of a llama-server /v1/chat/completions response
-    "model": "gpt-oss-20b",
-    "choices": [{"message": {"role": "assistant", "content": "hello", "reasoning_content": "hmm"}}],
-    "usage": {"prompt_tokens": 12, "completion_tokens": 3, "prompt_tokens_details": {"cached_tokens": 4}},
-    "timings": {"predicted_per_second": 150.0, "cache_n": 4},
-}
-
-
-class FakeLlama(BaseHTTPRequestHandler):
-    seen: list[dict] = []
-
-    def do_GET(self):
-        self.send_response(200 if self.path == "/health" else 404)
-        self.end_headers()
-
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        FakeLlama.seen.append(body)
-        out = json.dumps(LLAMA_REPLY).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.end_headers()
-        self.wfile.write(out)
-
-    def log_message(self, *a):
-        pass
-
-
-@pytest.fixture
-def backend():
-    srv = HTTPServer(("127.0.0.1", 0), FakeLlama)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    FakeLlama.seen = []
-    yield Backend("gpu", f"http://127.0.0.1:{srv.server_port}")
-    srv.shutdown()
+from agent.mcp_server import ask, build_server, job_report, status, submit
+from tests.conftest import LLAMA_REPLY, FakeLlama
 
 
 @pytest.fixture
@@ -89,5 +52,17 @@ def test_status(backend, con):
     assert "gpu: ok" in s and "cpu: down" in s and "today gpu: 1 calls" in s
 
 
+def test_submit_and_job_report(tmp_path):
+    con = sqlite3.connect(tmp_path / "jobs.db")
+    jobs.init(con)
+    assert submit(con, "summarize", agent="cpu") == "job 1 queued for cpu"
+    assert submit(con, "x", agent="tpu").startswith("error:")
+    assert job_report(con, 1) == "job 1 [cpu] queued, attempts 0"
+    jobs.claim(con, "cpu")
+    jobs.finish(con, 1, "the summary")
+    assert job_report(con, 1).endswith("\n\nthe summary")
+    assert job_report(con, 99) == "error: no job 99"
+
+
 def test_server_builds(backend, tmp_path):
-    assert build_server({"gpu": backend}, tmp_path / "a.db") is not None
+    assert build_server({"gpu": backend}, tmp_path / "a.db", tmp_path / "j.db") is not None

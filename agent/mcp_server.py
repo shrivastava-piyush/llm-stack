@@ -3,19 +3,22 @@
 Tools:
   ask_local(prompt, system, agent, max_tokens)  one synchronous call to a local model
   local_status()                                 which local models are up, and usage today
-Every call is logged to the audit DB. submit_job / job_status come with the hub's job queue.
+  submit_job(prompt, system, agent, max_tokens)  queue a job for the worker (agent/worker.py); returns its id
+  job_status(job_id)                             state, and the result once done
+Every model call is logged to the audit DB.
 
 Run (Claude Code starts it from .mcp.json): .venv/bin/python -m agent.mcp_server
 """
 from __future__ import annotations
 
+import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from agent import audit
+from agent import audit, jobs
 from agent.backends import Backend, BackendError, chat, default_backends
 
 INSTRUCTIONS = (
@@ -49,7 +52,33 @@ def status(backends: dict[str, Backend], con) -> str:
     return "\n".join(lines)
 
 
-def build_server(backends: dict[str, Backend] | None = None, db: Path = audit.DEFAULT_DB) -> MCPServer:
+def submit(con: sqlite3.Connection, prompt: str, system: str = "", agent: str = "gpu",
+           max_tokens: int = 4096) -> str:
+    try:
+        return f"job {jobs.submit(con, agent, prompt, system, max_tokens)} queued for {agent}"
+    except ValueError as e:
+        return f"error: {e}"
+
+
+def job_report(con: sqlite3.Connection, job_id: int) -> str:
+    job = jobs.get(con, job_id)
+    if job is None:
+        return f"error: no job {job_id}"
+    head = f"job {job.id} [{job.agent}] {job.status}, attempts {job.attempts}"
+    if job.status == "done":
+        return f"{head}\n\n{job.result}"
+    return f"{head}\n{job.error}" if job.error else head
+
+
+def open_jobs(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    jobs.init(con)
+    return con
+
+
+def build_server(backends: dict[str, Backend] | None = None, db: Path = audit.DEFAULT_DB,
+                 jobs_db: Path = jobs.DEFAULT_DB) -> MCPServer:
     """Tools run in worker threads, so each call opens its own short-lived DB connection."""
     backends = backends or default_backends()
     server = MCPServer("local-llm", instructions=INSTRUCTIONS)
@@ -64,6 +93,17 @@ def build_server(backends: dict[str, Backend] | None = None, db: Path = audit.DE
     def local_status() -> str:
         with closing(audit.connect(db)) as con:
             return status(backends, con)
+
+    @server.tool(description="Queue a job for a local model; a worker runs it in the background. "
+                             "Returns the job id; poll with job_status. Use for long or many tasks.")
+    def submit_job(prompt: str, system: str = "", agent: str = "gpu", max_tokens: int = 4096) -> str:
+        with closing(open_jobs(jobs_db)) as con:
+            return submit(con, prompt, system, agent, max_tokens)
+
+    @server.tool(description="State of a queued job, with its result once done.")
+    def job_status(job_id: int) -> str:
+        with closing(open_jobs(jobs_db)) as con:
+            return job_report(con, job_id)
 
     return server
 

@@ -73,7 +73,8 @@
 
 - 2026-12-13: first delegated module: `agent/jobs.py` (SQLite job queue) and its tests drafted by local gpt-oss
   (~55 s GPU time); Claude reviewed: fixed 3 bugs in the module (lastrowid, stale claim result, no rollback) and
-  2 wrong tests. Next: worker loop (claim -> ask -> finish) and `submit_job` / `job_status` MCP tools.
+  2 wrong tests. Then `agent/worker.py` (gpt-oss draft; Claude fixed the audit-table bug) and MCP `submit_job` / `job_status`;
+  verified live: MCP submit -> worker -> gpt-oss -> result. Next: user systemd units for server + worker, hub schedules.
 
 ### Blocked on user
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
