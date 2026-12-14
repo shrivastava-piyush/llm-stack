@@ -1,0 +1,14 @@
+[Unit]
+Description=llm-stack: GPU power cap (default 200 W)
+After=nvidia-persistenced.service
+Wants=nvidia-persistenced.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=POWER_LIMIT_W=200
+EnvironmentFile=-/etc/default/gpu-power-cap
+ExecStart=/usr/bin/nvidia-smi -pl ${POWER_LIMIT_W}
+
+[Install]
+WantedBy=multi-user.target

@@ -30,8 +30,18 @@
 - Thermal R/C for GPU and room → auditor samples + a room sensor. One room time constant is a simplification.
 - Trace-driven workload replay (Layer A item 4) needs recorded auditor traces → after the auditor exists.
 
+## Phase: build step 1 (root setup) + step 3 prep — 2026-12-13
+- `deploy/root-setup.sh` + `deploy/systemd/gpu-power-cap.service`: all build-step-1 root work in one idempotent script
+  (CUDA toolkit 12.4 from Ubuntu, ninja, ccache, nvme-cli, sqlite3, NVIDIA Container Toolkit, apt blacklist,
+  journald 2 GB, 200 W power cap at boot, Docker GPU runtime, watchdog if the chipset supports it, SMART + SSH checks).
+- llama.cpp cloned to `~/llm-data/src/llama.cpp` at tag b13253; CPU build running (`build-cpu/`).
+- Decision recorded in the plan (§0b, §4b): one always-on hub, short-lived worker agents with fresh contexts,
+  hub state in SQLite.
+- `uv` not needed yet (plain venv works); left out of the root script.
+
 ### Blocked on user
-- Calibration runs need llama.cpp built (build order step 1 sudo: build tools) and 3–5 model downloads: user's go-ahead.
+- Run `sudo bash ~/llm-stack/deploy/root-setup.sh` (CUDA toolkit for the GPU build, power cap, etc.).
+- Calibration runs need 3–5 model downloads (~12–20 GB each): user's go-ahead.
 - Room thermal fit needs the USB room sensor (hardware).
 - CPU agent RAM budget: keep 5 GiB (only Qwen3.5-4B fits with long context) or allow ~8 GiB (Qwen3.5-9B / Gemma 4 E4B fit)?
 - GNOME on the 3090: `gpu_reserved_gib` = 0.5 assumed until the monitor moves to the iGPU.
