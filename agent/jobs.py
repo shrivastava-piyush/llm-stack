@@ -31,9 +31,12 @@ CREATE TABLE IF NOT EXISTS jobs (
     error       TEXT,
     attempts    INTEGER NOT NULL DEFAULT 0,
     parent_id   INTEGER,
-    depth       INTEGER NOT NULL DEFAULT 0
+    depth       INTEGER NOT NULL DEFAULT 0,
+    tools       INTEGER NOT NULL DEFAULT 0
 );
 """
+# columns added after the first release: name -> DDL, applied by init() to older databases
+MIGRATIONS: dict[str, str] = {"tools": "ALTER TABLE jobs ADD COLUMN tools INTEGER NOT NULL DEFAULT 0"}
 
 # Index to speed up common queries
 INDEX: str = """
@@ -43,6 +46,7 @@ ON jobs(status, agent, id);
 
 MAX_DEPTH: int = 3
 DEFAULT_DB = Path(os.environ.get("LLM_JOBS_DB", Path.home() / "llm-data/jobs.db"))
+WORKSPACES = Path(os.environ.get("LLM_JOBS_DIR", Path.home() / "llm-data/jobs"))
 
 # --------------------------------------------------------------------------- #
 # Data model
@@ -64,6 +68,7 @@ class Job:
     attempts: int
     parent_id: int | None
     depth: int
+    tools: bool = False  # run with the tool loop in a workspace
 
     @staticmethod
     def from_row(row: sqlite3.Row | tuple) -> "Job":
@@ -83,9 +88,10 @@ class Job:
                 attempts=row["attempts"],
                 parent_id=row["parent_id"],
                 depth=row["depth"],
+                tools=bool(row["tools"]),
             )
         # Assume tuple order matches table definition
-        return Job(*row)
+        return Job(*row[:-1], tools=bool(row[-1]))
 
 
 # --------------------------------------------------------------------------- #
@@ -102,9 +108,18 @@ def _now() -> float:
 # --------------------------------------------------------------------------- #
 
 def init(con: sqlite3.Connection) -> None:
-    """Create the jobs table and index."""
+    """Create the jobs table and index; add columns missing from an older database."""
     con.executescript(SCHEMA + INDEX)
+    have = {r[1] for r in con.execute("PRAGMA table_info(jobs)")}
+    for column, ddl in MIGRATIONS.items():
+        if column not in have:
+            con.execute(ddl)
     con.commit()
+
+
+def workspace(job_id: int, root: Path | None = None) -> Path:
+    """The job's own folder (inputs, outputs, transcript)."""
+    return (root or WORKSPACES) / str(job_id)
 
 
 def submit(
@@ -114,6 +129,7 @@ def submit(
     system: str = "",
     max_tokens: int = 4096,
     parent_id: int | None = None,
+    tools: bool = False,
 ) -> int:
     """
     Insert a new job into the queue.
@@ -139,8 +155,8 @@ def submit(
         """
         INSERT INTO jobs
         (created, updated, agent, status, prompt, system, max_tokens,
-         parent_id, depth)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         parent_id, depth, tools)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             now,
@@ -152,6 +168,7 @@ def submit(
             max_tokens,
             parent_id,
             depth,
+            int(tools),
         ),
     )
     con.commit()

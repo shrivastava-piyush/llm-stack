@@ -81,3 +81,40 @@ def test_empty_reply_fails_job(backend, tmp_path):
     job = jobs.get(con, jid)
     assert job.status == "failed" and "empty reply" in job.error
     assert acon.execute("SELECT ok FROM model_calls").fetchone() == (0,)
+
+
+def tool_turn(name, arguments, content=""):
+    call = {"type": "function", "id": "t1", "function": {"name": name, "arguments": arguments}}
+    return {**LLAMA_REPLY, "choices": [{"message": {"content": content, "tool_calls": [call]}}]}
+
+
+def test_tool_job_runs_in_its_workspace(backend, tmp_path):
+    con, acon = queue(tmp_path), audit.connect(tmp_path / "audit.db")
+    jid = jobs.submit(con, "gpu", "write a note", tools=True, max_tokens=100)
+    FakeLlama.queue = [tool_turn("write_file", '{"path": "note.txt", "content": "ok"}')]  # then "hello"
+    assert run_once(con, backend, acon, workspaces=tmp_path / "ws") == jid
+    job = jobs.get(con, jid)
+    assert (job.status, job.result, job.tools) == ("done", "hello", True)
+    ws = tmp_path / "ws" / str(jid)
+    assert (ws / "note.txt").read_text() == "ok" and (ws / ".agent/transcript.json").exists()
+    assert FakeLlama.seen[0]["max_tokens"] == 4096  # raised to cover the thinking budget
+    assert FakeLlama.seen[0]["tools"] and acon.execute("SELECT count(*) FROM model_calls").fetchone() == (2,)
+
+
+def test_tool_job_without_answer_fails_without_retry(backend, tmp_path):
+    con = queue(tmp_path)
+    jid = jobs.submit(con, "gpu", "loop", tools=True)
+    FakeLlama.reply = tool_turn("list_files", "{}")
+    run_once(con, backend, None, workspaces=tmp_path / "ws")
+    job = jobs.get(con, jid)
+    assert (job.status, job.error) == ("failed", "no final answer after 20 steps")
+
+
+def test_init_migrates_old_database(tmp_path):
+    con = sqlite3.connect(tmp_path / "old.db")
+    con.executescript(jobs.SCHEMA.replace(",\n    tools       INTEGER NOT NULL DEFAULT 0", ""))
+    con.execute("INSERT INTO jobs (created, updated, agent, status, prompt, system, max_tokens) "
+                "VALUES (0, 0, 'gpu', 'queued', 'p', '', 10)")
+    jobs.init(con)
+    assert jobs.get(con, 1).tools is False
+    assert jobs.get(con, jobs.submit(con, "cpu", "x", tools=True)).tools is True

@@ -17,11 +17,42 @@ from pathlib import Path
 import agent.backends as backends
 import agent.audit as audit
 import agent.jobs as jobs
+from agent.loop import TOOL_SYSTEM, run_agent, save_transcript
+from tools.base import Context, Registry
+from tools.files import FILE_TOOLS
+from tools.sandbox import PYTHON_TOOL
+
+
+def job_tools() -> Registry:
+    return Registry([*FILE_TOOLS, PYTHON_TOOL])
+
+
+def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backend,
+                 audit_con: sqlite3.Connection | None, workspaces: Path | None) -> None:
+    """Tool loop in the job's workspace; the transcript is saved there either way."""
+    ctx = Context(jobs.workspace(job.id, workspaces))
+    ctx.workspace.mkdir(parents=True, exist_ok=True)
+    try:
+        r = run_agent(backend, job.prompt, job_tools(), ctx, system=job.system or TOOL_SYSTEM,
+                      max_tokens=max(job.max_tokens, 4096), audit_con=audit_con, caller=f"job:{job.id}")
+    except backends.BackendError as e:
+        jobs.fail(con, job.id, str(e), retry=True)
+        logging.warning(f"Job {job.id} failed: {e}")
+        return
+    save_transcript(r, ctx)
+    if r.ok:
+        jobs.finish(con, job.id, r.answer)
+        logging.info(f"Job {job.id} finished ({r.steps} steps, {r.tool_calls} tool calls)")
+    else:
+        jobs.fail(con, job.id, r.answer)
+        logging.warning(f"Job {job.id} failed: {r.answer}")
+
 
 def run_once(
     con: sqlite3.Connection,
     backend: backends.Backend,
     audit_con: sqlite3.Connection | None = None,
+    workspaces: Path | None = None,
 ) -> int | None:
     """
     Claim the oldest queued job for *backend.name*, run it, and record the
@@ -30,6 +61,9 @@ def run_once(
     job = jobs.claim(con, backend.name)
     if job is None:
         return None
+    if job.tools:
+        run_tool_job(con, job, backend, audit_con, workspaces)
+        return job.id
 
     messages: list[dict[str, str]] = []
     if job.system:
