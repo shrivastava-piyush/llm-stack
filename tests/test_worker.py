@@ -4,7 +4,7 @@ import threading
 from agent import audit, jobs
 from agent.backends import Backend
 from agent.worker import run_forever, run_once
-from tests.conftest import FakeLlama
+from tests.conftest import LLAMA_REPLY, FakeLlama
 
 DOWN = Backend("gpu", "http://127.0.0.1:9")
 
@@ -71,3 +71,13 @@ def test_run_forever_leaves_jobs_queued_while_model_down(tmp_path):
     t.join(5)
     job = jobs.get(con, jid)
     assert (job.status, job.attempts) == ("queued", 0)
+
+
+def test_empty_reply_fails_job(backend, tmp_path):
+    FakeLlama.reply = {**LLAMA_REPLY, "choices": [{"message": {"content": "", "reasoning_content": "..."}}]}
+    con, acon = queue(tmp_path), audit.connect(tmp_path / "audit.db")
+    jid = jobs.submit(con, "gpu", "hi")
+    run_once(con, backend, acon)
+    job = jobs.get(con, jid)
+    assert job.status == "failed" and "empty reply" in job.error
+    assert acon.execute("SELECT ok FROM model_calls").fetchone() == (0,)

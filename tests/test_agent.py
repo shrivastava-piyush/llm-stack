@@ -66,3 +66,8 @@ def test_submit_and_job_report(tmp_path):
 
 def test_server_builds(backend, tmp_path):
     assert build_server({"gpu": backend}, tmp_path / "a.db", tmp_path / "j.db") is not None
+
+
+def test_ask_reports_empty_reply(backend, con):
+    FakeLlama.reply = {**LLAMA_REPLY, "choices": [{"message": {"content": "  "}}]}
+    assert ask({"gpu": backend}, con, "hi").startswith("error: empty reply")

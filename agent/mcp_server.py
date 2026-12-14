@@ -40,6 +40,10 @@ def ask(backends: dict[str, Backend], con, prompt: str, system: str = "", agent:
     except BackendError as e:
         audit.log_call(con, caller, agent, error=str(e))
         return f"error: {e}"
+    if reply.empty:
+        error = f"empty reply after {reply.completion_tokens} tokens; raise max_tokens"
+        audit.log_call(con, caller, agent, reply, error=error)
+        return f"error: {error}"
     audit.log_call(con, caller, agent, reply)
     return f"{reply.text}\n\n{reply.footer()}"
 

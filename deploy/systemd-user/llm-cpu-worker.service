@@ -1,0 +1,13 @@
+[Unit]
+Description=llm-stack CPU job worker (runs queued jobs on the CPU model)
+Wants=llm-cpu-server.service
+After=llm-cpu-server.service
+
+[Service]
+WorkingDirectory=%h/llm-stack
+ExecStart=%h/llm-stack/.venv/bin/python -m agent.worker --agent cpu
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target

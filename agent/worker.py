@@ -45,6 +45,14 @@ def run_once(
         logging.warning(f"Job {job.id} failed: {e}")
         return job.id
 
+    if reply.empty:
+        error = f"empty reply after {reply.completion_tokens} tokens (thinking used max_tokens?)"
+        jobs.fail(con, job.id, error)
+        if audit_con is not None:
+            audit.log_call(audit_con, f"job:{job.id}", backend.name, reply=reply, error=error)
+        logging.warning(f"Job {job.id} failed: {error}")
+        return job.id
+
     jobs.finish(con, job.id, reply.text)
     if audit_con is not None:
         audit.log_call(audit_con, f"job:{job.id}", backend.name, reply=reply)

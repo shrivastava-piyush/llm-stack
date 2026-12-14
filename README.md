@@ -21,8 +21,8 @@ Work in progress: only the simulation layer (`sim/`) exists so far.
 | `agent/backends.py`, `agent/audit.py` | llama-server client (stdlib); every model call logged to SQLite in `~/llm-data` |
 | `agent/jobs.py`, `agent/worker.py` | SQLite job queue; worker runs queued jobs on one local model |
 | `agent/mcp_server.py` | MCP server for Claude Code (`.mcp.json`): `ask_local`, `local_status`, `submit_job`, `job_status` |
-| `deploy/systemd-user/`, `deploy/install-user-units.sh` | User services: GPU model server + job worker, started at login/boot |
-| `scripts/fetch-models.sh`, `scripts/serve-gpu.sh` | Download calibration models; start the GPU model on localhost |
+| `deploy/systemd-user/`, `deploy/install-user-units.sh` | User services: GPU and CPU model servers + their job workers, started at boot |
+| `scripts/fetch-models.sh`, `scripts/serve-{gpu,cpu}.sh` | Download models; start the GPU / CPU model on localhost |
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install pytest

@@ -23,4 +23,5 @@ esac
 
 exec "$BIN" -m "$MODELS/$model" -a "$profile" --host 127.0.0.1 --port "$PORT" \
   -ngl 99 -fa on -ctk q8_0 -ctv q8_0 \
-  -np "$slots" -c $((slots * ctx_per_slot)) --jinja --metrics
+  -np "$slots" -c $((slots * ctx_per_slot)) --jinja --metrics \
+  --reasoning-budget 2048  # thinking counts toward max_tokens: leave room for the answer

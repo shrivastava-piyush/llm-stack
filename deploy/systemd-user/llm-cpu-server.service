@@ -1,0 +1,15 @@
+[Unit]
+Description=llm-stack CPU agent model (llama-server on 127.0.0.1:8081)
+After=network.target
+
+[Service]
+ExecStart=%h/llm-stack/scripts/serve-cpu.sh
+# Lower CPU priority: the hub and GPU server stay responsive
+Nice=10
+MemoryMax=6G
+Restart=on-failure
+RestartSec=15
+# Logs: journalctl --user -u llm-cpu-server
+
+[Install]
+WantedBy=default.target

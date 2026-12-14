@@ -90,9 +90,11 @@
 
 - 2026-12-13: DECIDED (owner): CPU agent RAM budget 5 GiB; CPU model Qwen3.5-4B Q4_K_M.
 
+- 2026-12-13: all 4 user services run and start at boot (linger on): GPU server (Qwen3.5-35B, 2 x 256K) + worker,
+  CPU server (Qwen3.5-4B, 1 x 96K, 4.7 GiB sim, Nice 10, MemoryMax 6G) + worker. CPU thinking off (it used the
+  whole max_tokens and returned nothing); GPU thinking capped at 2048 tokens; empty replies now fail the job.
+
 ### Blocked on user
-- Switch the hand-started server/worker to the services: `! kill $(pgrep -x llama-server) $(pgrep -f "[a]gent.worker") ; ~/llm-stack/deploy/install-user-units.sh`
-  and, to start at boot without logging in, `! sudo loginctl enable-linger $USER`.
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
 - Room thermal fit needs the USB room sensor (hardware).
 - GNOME on the 3090 uses 279 MiB today (measured); moving the monitor to the iGPU frees it.

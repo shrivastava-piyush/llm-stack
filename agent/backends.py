@@ -39,6 +39,11 @@ class Reply:
     latency_s: float
     gen_tps: float | None  # decode speed reported by llama-server
 
+    @property
+    def empty(self) -> bool:
+        """No answer text: usually thinking used the whole max_tokens."""
+        return not self.text.strip()
+
     def footer(self) -> str:
         speed = f", {self.gen_tps:.0f} tok/s" if self.gen_tps else ""
         return (f"[{self.model}: {self.prompt_tokens} in ({self.cached_tokens} cached), "
