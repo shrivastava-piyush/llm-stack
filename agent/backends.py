@@ -30,6 +30,13 @@ class Backend:
 
 
 @dataclass(frozen=True)
+class ToolCall:
+    name: str
+    arguments: dict | None  # None = the model sent arguments that are not a JSON object
+    raw_arguments: str
+
+
+@dataclass(frozen=True)
 class Reply:
     text: str
     model: str
@@ -38,11 +45,12 @@ class Reply:
     cached_tokens: int
     latency_s: float
     gen_tps: float | None  # decode speed reported by llama-server
+    tool_calls: tuple[ToolCall, ...] = ()
 
     @property
     def empty(self) -> bool:
-        """No answer text: usually thinking used the whole max_tokens."""
-        return not self.text.strip()
+        """No answer text and no tool call: usually thinking used the whole max_tokens."""
+        return not self.text.strip() and not self.tool_calls
 
     def footer(self) -> str:
         speed = f", {self.gen_tps:.0f} tok/s" if self.gen_tps else ""
@@ -61,6 +69,17 @@ def default_backends() -> dict[str, Backend]:
     }
 
 
+def parse_tool_call(call: dict) -> ToolCall:
+    fn = call.get("function", {})
+    raw = fn.get("arguments") or ""
+    try:
+        args = json.loads(raw) if isinstance(raw, str) else raw
+    except json.JSONDecodeError:
+        args = None
+    return ToolCall(fn.get("name", ""), args if isinstance(args, dict) else None,
+                    raw if isinstance(raw, str) else json.dumps(raw))
+
+
 def parse_reply(body: dict, latency_s: float) -> Reply:
     msg = body["choices"][0]["message"]
     usage = body.get("usage", {})
@@ -70,13 +89,17 @@ def parse_reply(body: dict, latency_s: float) -> Reply:
                  prompt_tokens=int(usage.get("prompt_tokens", 0)),
                  completion_tokens=int(usage.get("completion_tokens", 0)),
                  cached_tokens=int(cached or 0), latency_s=latency_s,
-                 gen_tps=timings.get("predicted_per_second"))
+                 gen_tps=timings.get("predicted_per_second"),
+                 tool_calls=tuple(parse_tool_call(c) for c in msg.get("tool_calls") or ()))
 
 
 def chat(backend: Backend, messages: list[dict], max_tokens: int = 2048,
-         temperature: float = 0.2, timeout: float = 900.0) -> Reply:
-    payload = json.dumps({"messages": messages, "max_tokens": max_tokens,
-                          "temperature": temperature}).encode()
+         temperature: float = 0.2, timeout: float = 900.0, tools: list[dict] | None = None) -> Reply:
+    """One chat completion. `tools`: OpenAI-style function schemas (needs llama-server --jinja)."""
+    body = {"messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+    if tools:
+        body["tools"] = tools
+    payload = json.dumps(body).encode()
     req = urllib.request.Request(f"{backend.base_url}/v1/chat/completions", data=payload,
                                  headers={"Content-Type": "application/json"})
     t0 = time.monotonic()

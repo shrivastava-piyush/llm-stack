@@ -3,7 +3,7 @@ import pytest
 import sqlite3
 
 from agent import audit, jobs
-from agent.backends import Backend, BackendError, chat, parse_reply
+from agent.backends import Backend, BackendError, ToolCall, chat, parse_reply
 from agent.mcp_server import ask, build_server, job_report, status, submit
 from tests.conftest import LLAMA_REPLY, FakeLlama
 
@@ -71,3 +71,21 @@ def test_server_builds(backend, tmp_path):
 def test_ask_reports_empty_reply(backend, con):
     FakeLlama.reply = {**LLAMA_REPLY, "choices": [{"message": {"content": "  "}}]}
     assert ask({"gpu": backend}, con, "hi").startswith("error: empty reply")
+
+
+def test_parse_tool_calls_valid_and_invalid():
+    body = {**LLAMA_REPLY, "choices": [{"message": {"content": None, "tool_calls": [
+        {"type": "function", "function": {"name": "get_price", "arguments": '{"ticker": "SPY"}'}},
+        {"type": "function", "function": {"name": "get_price", "arguments": '{"ticker": '}},
+        {"type": "function", "function": {"name": "f", "arguments": '[1, 2]'}}]}}]}
+    r = parse_reply(body, 0.1)
+    assert r.tool_calls[0] == ToolCall("get_price", {"ticker": "SPY"}, '{"ticker": "SPY"}')
+    assert r.tool_calls[1].arguments is None and r.tool_calls[2].arguments is None
+    assert r.text == "" and not r.empty
+
+
+def test_chat_sends_tools_only_when_given(backend):
+    tools = [{"type": "function", "function": {"name": "f", "parameters": {"type": "object"}}}]
+    chat(backend, [{"role": "user", "content": "hi"}])
+    chat(backend, [{"role": "user", "content": "hi"}], tools=tools)
+    assert "tools" not in FakeLlama.seen[0] and FakeLlama.seen[1]["tools"] == tools
