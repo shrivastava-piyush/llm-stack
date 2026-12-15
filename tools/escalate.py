@@ -21,7 +21,9 @@ REPO = Path(__file__).resolve().parents[1]
 AUDIT_DB = audit.DEFAULT_DB  # where hand-offs are counted; trials point this at their own file
 SENIOR_SYSTEM = (
     "You are the senior agent of the owner's local AI system (llm-stack). A local model handed you this task "
-    "because it looked too complex for it. The owner's Claude budget is limited: do the planning, judgement "
+    "because it looked too complex for it. You have no file, shell or web tools of your own: your only tool is "
+    "run_local_task, and files in the job workspace can only be read or changed through it. "
+    "The owner's Claude budget is limited: do the planning, judgement "
     "and checking yourself, and hand hands-on steps (calculations, reading or writing files, running code, "
     "checking or changing the PC) to the local agent with run_local_task. Each call starts with a fresh "
     "context, so give complete instructions (files, exact outputs wanted). Check what comes back and correct "
