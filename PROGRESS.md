@@ -30,9 +30,12 @@
    STATUS: code + unit tests committed (agent/telemetry.py drafted by local Qwen, agent/anomalies.py,
    chat/stats.py, bot posting); NOT deployed (no llm-telemetry unit yet), NOT tested live. To do: reuse
    trials/telemetry.py parsing instead of the duplicate, add the systemd unit, live check.
-2. Long-job mode in the main chat (e.g. a research paper): Claude plans stages, GPU does the bulk,
-   checkpoints per stage in the chat folder (resume after restart), progress messages, chat messages take
-   priority between stages, per-job Claude budget. Today's limits: 20 model turns, 1 h stale requeue.
+2. Long-job mode: researched; edge cases and plan in docs/long-jobs-and-limits.md (durable stage runner,
+   GPU slot for chat, budgeted Claude, big-data sandbox profile with DuckDB, analysis correctness).
+   Found and fixed: jobs > 1 h ran twice (stale requeue ignored the owning worker).
+
+### Blocked on user
+- BIOS: only 8 of 16 cores online, SMT off (bare metal). Enable if intended (doubles data capacity).
 
 ### Open questions (need measurement; see the report's calibration list)
 - GPU/CPU bandwidth efficiency (0.60 / 0.65 placeholders) → 3–5 llama-bench runs each.
