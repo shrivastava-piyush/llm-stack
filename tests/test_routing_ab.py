@@ -10,7 +10,7 @@ def test_hand_values():
     assert T["h-bayes"].answer == pytest.approx(100 * 0.004802 / (0.004802 + 0.995 * 0.0025))
     assert T["h-doors"].answer == 75.0 and T["s-days"].answer == 293 and T["h-schedule"].answer == 6
     assert T["h-fee"].answer == pytest.approx(100 * ((1.34 * (1 - 0.00125) ** 24) ** 0.5 - 1))
-    assert len(TASKS) == 16 and sum(t.label == "hard" for t in TASKS) == 8
+    assert [sum(t.label == lab for t in TASKS) for lab in ("simple", "hard", "complex")] == [8, 8, 5]
 
 
 def test_final_number_and_grade():

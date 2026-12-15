@@ -20,6 +20,7 @@ import sqlite3
 import time
 from contextlib import closing
 from dataclasses import asdict, dataclass
+from collections.abc import Callable
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from agent.loop import run_agent, save_transcript
 from tools import escalate
 from tools.base import Context, FinalAnswer
 from tools.registry import job_tools, local_tools
+from trials.complex_tasks import COMPLEX
 from trials.stats import mcnemar_exact, wilson_interval
 
 FINAL = " End your reply with a last line 'FINAL: <number>'."
@@ -97,11 +99,13 @@ def _monthly_saving() -> float:
 @dataclass(frozen=True)
 class Task:
     id: str
-    label: str            # "simple" or "hard": what good routing should do
+    label: str            # "simple", "hard" or "complex" (multi-step work on files)
     prompt: str
-    answer: float | None  # numeric answer, or None for a regex check
+    answer: float | None  # numeric answer, or None for a regex / custom check
     tol: float = 0.0
     pattern: str = ""     # regex the reply must match (when answer is None)
+    setup: Callable[[Path], None] | None = None   # writes input files into the workspace
+    check: Callable[[str, Path], bool] | None = None  # (reply, workspace) -> correct
 
 
 TASKS = [
@@ -141,6 +145,9 @@ TASKS = [
          "one remaining closed door. What is my probability of winning, in percent?" + FINAL, 75.0, 0.05),
 ]
 
+TASKS += [Task(tid, "complex", prompt, None, setup=setup, check=check) for tid, prompt, setup, check in COMPLEX]
+LABELS = ("simple", "hard", "complex")
+
 
 def final_number(text: str) -> float | None:
     m = re.findall(r"FINAL:\s*\**\s*\$?\s*(-?[\d,]*\.?\d+)", text)
@@ -152,7 +159,9 @@ def final_number(text: str) -> float | None:
         return None
 
 
-def grade(task: Task, text: str) -> bool:
+def grade(task: Task, text: str, ws: Path | None = None) -> bool:
+    if task.check is not None:
+        return task.check(text, ws)
     if task.answer is None:
         return re.search(task.pattern, text) is not None
     got = final_number(text)
@@ -174,6 +183,8 @@ class Outcome:
 def run_arm(arm: str, task: Task, root: Path, acon: sqlite3.Connection) -> Outcome:
     ws = root / arm / task.id
     ws.mkdir(parents=True)
+    if task.setup:
+        task.setup(ws)
     ctx = Context(ws, approve=lambda c, r: "denied", task=task.prompt)  # no PC changes during trials
     t0 = time.monotonic()
     handed = False
@@ -187,25 +198,28 @@ def run_arm(arm: str, task: Task, root: Path, acon: sqlite3.Connection) -> Outco
     else:
         claude = arm == "gpu_routes"
         r = run_agent(default_backends()["gpu"], task.prompt, job_tools() if claude else local_tools(), ctx,
-                      system=front_system(claude), audit_con=acon, caller=f"trial:routing:{arm}")
+                      system=front_system(claude), temperature=0.0, audit_con=acon,
+                      caller=f"trial:routing:{arm}")
         save_transcript(r, ctx)
         text, ok = r.answer, r.ok
         handed = any(c["function"]["name"] == "hand_to_claude"
                      for m in r.messages if m["role"] == "assistant" for c in m.get("tool_calls", []))
-    return Outcome(task.id, task.label, arm, ok, ok and grade(task, text), handed, time.monotonic() - t0, text)
+    return Outcome(task.id, task.label, arm, ok, ok and grade(task, text, ws), handed, time.monotonic() - t0, text)
 
 
 def report(outs: list[Outcome], claude_rows: list[tuple]) -> str:
     arms = sorted({o.arm for o in outs}, key=["gpu_only", "gpu_routes", "claude_first"].index)
-    lines = ["| arm | correct | simple | hard | 95% CI | mean s |", "|---|---|---|---|---|---|"]
+    labels = [lab for lab in LABELS if any(o.label == lab for o in outs)]
+    lines = ["| arm | correct | " + " | ".join(labels) + " | 95% CI | mean s |",
+             "|---|---|" + "---|" * len(labels) + "---|---|"]
     by = {a: {o.task: o for o in outs if o.arm == a} for a in arms}
     for a in arms:
         os_ = list(by[a].values())
         k, n = sum(o.correct for o in os_), len(os_)
         lo, hi = wilson_interval(k, n)
-        part = {lab: f"{sum(o.correct for o in os_ if o.label == lab)}/{sum(o.label == lab for o in os_)}"
-                for lab in ("simple", "hard")}
-        lines.append(f"| {a} | {k}/{n} | {part['simple']} | {part['hard']} | {lo:.0%}–{hi:.0%} | "
+        part = " | ".join(f"{sum(o.correct for o in os_ if o.label == lab)}/{sum(o.label == lab for o in os_)}"
+                          for lab in labels)
+        lines.append(f"| {a} | {k}/{n} | {part} | {lo:.0%}–{hi:.0%} | "
                      f"{sum(o.seconds for o in os_) / n:.0f} |")
     for a, b in itertools.combinations(arms, 2):
         common = by[a].keys() & by[b].keys()
@@ -217,7 +231,7 @@ def report(outs: list[Outcome], claude_rows: list[tuple]) -> str:
         r = by["gpu_routes"].values()
         lines.append("\nGPU hand-offs: " + ", ".join(
             f"{lab} {sum(o.handed_off for o in r if o.label == lab)}/{sum(o.label == lab for o in r)}"
-            for lab in ("simple", "hard")))
+            for lab in labels))
     calls = len(claude_rows)
     tin, tout = sum(r[0] for r in claude_rows), sum(r[1] for r in claude_rows)
     lines.append(f"Claude calls: {calls}, tokens {tin} in / {tout} out")
@@ -228,13 +242,14 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--arms", nargs="*", default=["gpu_only", "gpu_routes", "claude_first"])
     ap.add_argument("--only", nargs="*", help="task ids")
+    ap.add_argument("--labels", nargs="*", default=list(LABELS), help="task groups to run")
     ap.add_argument("--out", type=Path, default=Path.home() / "llm-data/trials")
     a = ap.parse_args(argv)
     run_dir = a.out / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-routing-ab"
     run_dir.mkdir(parents=True)
     escalate.AUDIT_DB = run_dir / "claude-calls.db"   # trial hand-offs: counted here, not against the live cap
     usage_guard.CAP_5H = usage_guard.CAP_DAY = 10_000
-    tasks = [t for t in TASKS if not a.only or t.id in a.only]
+    tasks = [t for t in TASKS if (not a.only or t.id in a.only) and t.label in a.labels]
     outs: list[Outcome] = []
     with closing(audit.connect()) as acon:
         for task in tasks:
