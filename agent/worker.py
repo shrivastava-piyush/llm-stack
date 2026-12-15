@@ -21,10 +21,11 @@ from agent.loop import TOOL_SYSTEM, run_agent, save_transcript
 from tools.base import Context, Registry
 from tools.files import FILE_TOOLS
 from tools.sandbox import PYTHON_TOOL
+from tools.system import SYSTEM_TOOLS
 
 
 def job_tools() -> Registry:
-    return Registry([*FILE_TOOLS, PYTHON_TOOL])
+    return Registry([*FILE_TOOLS, PYTHON_TOOL, *SYSTEM_TOOLS])
 
 
 def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backend,
