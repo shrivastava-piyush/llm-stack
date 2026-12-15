@@ -151,8 +151,10 @@ def test_requeue_stale(db):
     claim(db, "gpu")
     db.execute("UPDATE jobs SET updated = ? WHERE id = ?", (time.time() - 1000, stale))
     db.commit()
-    assert requeue_stale(db, older_than_s=2000) == 0
-    assert requeue_stale(db, older_than_s=500) == 1
+    assert requeue_stale(db, older_than_s=2000, agent="gpu") == 0
+    assert requeue_stale(db, older_than_s=500, agent="cpu") == 0  # never another worker's job (ran twice)
+    assert get(db, stale).status == "running"
+    assert requeue_stale(db, older_than_s=500, agent="gpu") == 1
     assert get(db, stale).status == "queued"
     assert get(db, fresh).status == "running"
 

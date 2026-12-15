@@ -284,20 +284,22 @@ def cancel(con: sqlite3.Connection, job_id: int) -> bool:
     return True
 
 
-def requeue_stale(con: sqlite3.Connection, older_than_s: float) -> int:
+def requeue_stale(con: sqlite3.Connection, older_than_s: float, agent: str) -> int:
     """
-    Requeue running jobs that have been running longer than *older_than_s*.
+    Requeue this agent's jobs marked running for longer than *older_than_s*.
 
-    Returns the number of jobs requeued.
+    Only the agent's own jobs: a worker checks between its jobs, so any of its jobs still "running" then was
+    cut off. Without the agent filter the idle CPU worker requeued the GPU's long jobs while they ran, and
+    they ran twice (found 2026-12-15). Returns the number of jobs requeued.
     """
     threshold = _now() - older_than_s
     cur = con.execute(
         """
         UPDATE jobs
         SET status = ?, updated = ?
-        WHERE status = ? AND updated < ?
+        WHERE status = ? AND updated < ? AND agent = ?
         """,
-        ("queued", _now(), "running", threshold),
+        ("queued", _now(), "running", threshold, agent),
     )
     con.commit()
     return cur.rowcount

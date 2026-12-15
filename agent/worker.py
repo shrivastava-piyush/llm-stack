@@ -185,7 +185,7 @@ def run_forever(
         while not stop.is_set():
             now = time.time()
             if now - last_requeue >= 60.0:
-                jobs.requeue_stale(con, stale_s)
+                jobs.requeue_stale(con, stale_s, backend.name)
                 last_requeue = now
 
             if backend.health() != "ok":  # loading or restarting: don't burn job attempts
