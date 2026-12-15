@@ -12,10 +12,12 @@ Run: .venv/bin/python -m chat.bot   (service: deploy/systemd-user/llm-chat-bot.s
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import json
 import logging
 import os
 import sqlite3
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -24,15 +26,16 @@ from nio import (AsyncClient, AsyncClientConfig, DownloadError, InviteMemberEven
 from nio.crypto.attachments import decrypt_attachment
 from nio.api import RoomPreset, RoomVisibility
 
-from agent import approvals, audit, jobs
+from agent import anomalies, approvals, audit, jobs
 from agent.backends import default_backends
 from agent.mcp_server import status as model_status
-from chat import commands, memory
+from chat import commands, memory, stats
 from chat.formatting import rich
 
 HOMESERVER = os.environ.get("LLM_MATRIX_URL", "http://127.0.0.1:8008")
 DIR = Path.home() / "llm-data/matrix"
 POLL_S = 3.0
+REPORT_HOUR = 9               # weekly report: Monday from 09:00 local time
 CRYPTO = DIR / "crypto"        # the bot device's encryption keys (secret)
 INBOX = DIR / "inbox"          # files the owner sends; copied into a job's workspace when used
 MAX_FILE_BYTES = 50 * 2**20    # estimate: enough for photos and documents
@@ -97,6 +100,44 @@ class Bot:
         """Send to a chat, encrypted if the chat is (the owner's own devices need no verification here)."""
         return await self.client.room_send(room_id, event_type, content, ignore_unverified_devices=True)
 
+    async def ensure_stats_room(self) -> str:
+        """The audit dashboard chat (weekly report and extreme-anomaly alerts), created once."""
+        if room := self.state.get("stats_room"):
+            return room
+        r = await self.client.room_create(visibility=RoomVisibility.private, invite=[self.owner],
+                                          preset=RoomPreset.trusted_private_chat, name="📊 Savings & stats",
+                                          topic="Weekly audit report (Mondays 09:00) and extreme-anomaly alerts. "
+                                                "Type 'stats' for a report now.")
+        if not isinstance(r, RoomCreateResponse):
+            log.error("stats room creation failed: %s", r)
+            return ""
+        self.state["stats_room"] = r.room_id
+        write_private(DIR / "state.json", self.state)
+        return r.room_id
+
+    def stats_now(self, period: stats.Period) -> str:
+        with closing(audit.connect()) as acon:
+            return stats.report(acon, self.con, period)
+
+    async def post_dashboard(self) -> None:
+        """Alerts as they happen; the weekly report on Monday from 09:00 (once per week, caught up if missed)."""
+        room = self.state.get("stats_room")
+        if not room:
+            return
+        with closing(audit.connect()) as acon:
+            for alert_id, text, resolution in anomalies.to_announce(acon):
+                r = await self.send(room, "m.room.message", rich(text))
+                if getattr(r, "event_id", None):
+                    anomalies.mark_announced(acon, alert_id, resolution)
+        now = time.time()
+        week = stats.last_week(now)
+        if dt.datetime.fromtimestamp(now).hour >= REPORT_HOUR or now - week.end >= 86400:
+            if self.state.get("stats_last", 0) < week.end:
+                r = await self.send(room, "m.room.message", rich(await asyncio.to_thread(self.stats_now, week)))
+                if getattr(r, "event_id", None):
+                    self.state["stats_last"] = week.end
+                    write_private(DIR / "state.json", self.state)
+
     def is_chat(self, room_id: str) -> bool:
         """The owner's chats with the bot: the first one plus every one made with 'new' or by invitation."""
         return room_id == self.state.get("room_id") or room_id in self.state["rooms"]
@@ -145,6 +186,13 @@ class Bot:
         await self.send(room.room_id, "m.room.message", direct_reply(event.event_id, text))
 
     async def on_message(self, room: MatrixRoom, event: RoomMessageText) -> None:
+        if event.sender == self.owner and room.room_id == self.state.get("stats_room"):
+            text = (await asyncio.to_thread(self.stats_now, stats.Period(time.time() - 7 * 86400, time.time()))
+                    if event.body.strip().lower() in ("stats", "report", "status") else
+                    "This chat is the dashboard. Type **stats** for a report of the last 7 days; ask questions in "
+                    "your other chats.")
+            await self.send(room.room_id, "m.room.message", direct_reply(event.event_id, text))
+            return
         if event.sender != self.owner or not self.is_chat(room.room_id):
             return
         backends = default_backends()
@@ -202,6 +250,10 @@ class Bot:
     async def report_finished(self) -> None:
         while True:
             memory.maintain(self.con)  # keep each chat's notes up to date (CPU model)
+            try:
+                await self.post_dashboard()
+            except Exception:  # noqa: BLE001 - the dashboard must never stop answering chats
+                log.exception("dashboard post failed")
             for a in approvals.pending_unannounced(self.con):
                 room = commands.job_room(self.con, a.job_id) or self.state["room_id"]
                 r = await self.send(room, "m.room.message",
@@ -220,9 +272,10 @@ class Bot:
     async def run(self) -> None:
         await self.login()
         room = await self.ensure_room()
+        await self.ensure_stats_room()
         await self.client.sync(timeout=0, full_state=True)  # skip history: callbacks only see new events
         self.state["rooms"] = [rid for rid, r in self.client.rooms.items()  # chats shared with the owner now
-                               if self.owner in r.users and rid != self.state.get("room_id")]
+                               if self.owner in r.users and rid not in (self.state.get("room_id"), self.state.get("stats_room"))]
         write_private(DIR / "state.json", self.state)
         for rid, r in self.client.invited_rooms.items():  # invitations sent while the bot was down
             if self.owner in r.users or r.inviter == self.owner:

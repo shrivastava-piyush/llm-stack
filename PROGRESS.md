@@ -22,6 +22,18 @@
 - Ranking: fitting configs by predicted per-slot tok/s with the context full, at the plan's 200 W cap.
 - CPU evaluated at the plan's 5 GiB RAM budget and at 8 GiB for comparison.
 
+### Next (owner requests, 2026-12-15, in order)
+1. Audit dashboard chat "📊 Savings & stats": weekly condensed report (savings, GPU temp avg/max, power,
+   energy, jobs, verification blocks, Claude usage) Mondays 09:00 + `stats` on demand; instant alerts only
+   for extreme anomalies (GPU >= 83 °C 3 min, model down 10 min, 3+ restarts/h, disk < 5 %, 5+ failed
+   jobs/h, Claude cap hit), once each, with "resolved". Needs a read-only GPU sampler (agent/telemetry.py).
+   STATUS: code + unit tests committed (agent/telemetry.py drafted by local Qwen, agent/anomalies.py,
+   chat/stats.py, bot posting); NOT deployed (no llm-telemetry unit yet), NOT tested live. To do: reuse
+   trials/telemetry.py parsing instead of the duplicate, add the systemd unit, live check.
+2. Long-job mode in the main chat (e.g. a research paper): Claude plans stages, GPU does the bulk,
+   checkpoints per stage in the chat folder (resume after restart), progress messages, chat messages take
+   priority between stages, per-job Claude budget. Today's limits: 20 model turns, 1 h stale requeue.
+
 ### Open questions (need measurement; see the report's calibration list)
 - GPU/CPU bandwidth efficiency (0.60 / 0.65 placeholders) → 3–5 llama-bench runs each.
 - Power-cap → bandwidth curve and SM clock lock effect → short sweep.
