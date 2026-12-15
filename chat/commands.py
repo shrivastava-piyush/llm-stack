@@ -63,6 +63,7 @@ class Outgoing:
 
 
 YES, NO = {"yes", "y", "approve"}, {"no", "n", "deny"}  # not "ok": the owner says it in passing
+YES_ALL = {"yes all", "yes to all", "approve all"}       # approve the rest of that job too
 
 
 def init(con: sqlite3.Connection) -> None:
@@ -111,9 +112,12 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
             return Outgoing("usage: cancel <job id>")
         return Outgoing(f"job {arg[0]} cancelled" if jobs.cancel(con, int(arg[0]))
                         else f"job {arg[0]}: nothing to cancel")
-    if msg.lower().rstrip(".!") in YES | NO and approvals.has_pending(con):
-        a = approvals.decide_oldest(con, msg.lower().rstrip(".!") in YES)
-        return Outgoing(f"{'Approved, running' if a.status == 'approved' else 'Denied, not running'}: {a.command}")
+    answer = msg.lower().rstrip(".!")
+    if answer in YES | NO | YES_ALL and approvals.has_pending(con):
+        a = approvals.decide_oldest(con, answer in YES | YES_ALL, rest_of_job=answer in YES_ALL)
+        extra = " (and the rest of this job)" if answer in YES_ALL and a.status == "approved" else ""
+        return Outgoing(f"{'Approved, running' if a.status == 'approved' else 'Denied, not running'}: "
+                        f"{a.command}{extra}")
     if word in NOT_YET:
         return Outgoing(f"'{word}' is planned but not built yet")
     limit, window = CHAT_RATE_LIMIT
@@ -153,7 +157,8 @@ def pending_files(con: sqlite3.Connection, room_id: str, now: float) -> list[tup
 
 def approval_prompt(a: approvals.Approval) -> str:
     return (f"The assistant wants to run this on the PC:\n\n{a.command}\n\nWhy: {a.reason}\n\n"
-            f"Reply yes or no (expires in {approvals.WAIT_S / 60:.0f} min).")
+            f"Reply yes, no, or \"yes all\" to allow the rest of this task (expires in "
+            f"{approvals.WAIT_S / 60:.0f} min).")
 
 
 def job_list(con: sqlite3.Connection, n: int = 10) -> str:

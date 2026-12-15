@@ -62,3 +62,27 @@ def test_disk_usage(tmp_path):
     assert out[0].endswith(str(tmp_path)) and out[1].endswith("/big")
     assert parse_du("12\t/a\n900\t/b\nbad line\n", top=1) == [(900, "/b")]
     assert (human(5), human(2048), human(3 * 2**20)) == ("5 KiB", "2.0 MiB", "3.0 GiB")
+
+
+def test_read_only_and_low_risk_run_without_asking(tmp_path):
+    reg = Registry(HOST_TOOLS)
+    logged = []
+    ctx = Context(tmp_path, approve=lambda c, r: pytest.fail("must not ask"), log_auto=lambda c, r: logged.append((c, r)))
+    assert reg.call("run_command", {"command": "uname -s", "reason": "which OS"}, ctx) == "exit 0\nLinux"
+    assert logged == [("uname -s", "read: which OS")]
+    asked = []
+    risky = Context(tmp_path, approve=lambda c, r: asked.append(c) or "denied")
+    assert reg.call("run_command", {"command": "uname -s; id", "reason": "x"}, risky).startswith("not run")
+    assert asked == ["uname -s; id"]
+
+
+def test_yes_all_approves_the_rest_of_that_job_only(con):
+    first = ap.request(con, 7, "rm -rf ~/Downloads/old", "space")
+    other_job = ap.request(con, 8, "kill 99", "stuck")
+    a = ap.decide_oldest(con, True, rest_of_job=True)
+    assert a.id == first and a.status == "approved"
+    later = ap.request(con, 7, "rm ~/x.log", "space")
+    assert ap._get(con, later).status == "approved" and not any(x.id == later for x in ap.pending_unannounced(con))
+    assert ap._get(con, other_job).status == "pending"
+    ap.log_auto(con, 7, "df -h", "read")
+    assert ap._get(con, later + 1).status == "auto" and ap.pending_unannounced(con)[0].id == other_job

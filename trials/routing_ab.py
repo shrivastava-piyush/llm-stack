@@ -251,6 +251,7 @@ def main(argv: list[str] | None = None) -> None:
     run_dir = a.out / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-routing-ab"
     run_dir.mkdir(parents=True)
     escalate.AUDIT_DB = run_dir / "claude-calls.db"   # trial hand-offs: counted here, not against the live cap
+    escalate.APPROVALS = "deny"                        # and they never send approval requests to the owner
     usage_guard.CAP_5H = usage_guard.CAP_DAY = 10_000
     tasks = [t for t in TASKS if (not a.only or t.id in a.only) and t.label in a.labels]
     outs: list[Outcome] = []

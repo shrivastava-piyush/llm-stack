@@ -1,8 +1,9 @@
 """Tools that act on the PC itself, as the owner's user (no sudo).
 
 - disk_usage: read-only, runs freely.
-- run_command: any shell command, but only after the owner approves the exact text in chat
-  (Context.approve). Model output can be steered by the data it reads, so the owner's yes is the guard.
+- run_command: any shell command. Read-only and low-risk ones (tools/policy.py) run at once and are logged;
+  everything else only after the owner approves the exact text in chat (Context.approve).
+  Model output can be steered by the data it reads, so the owner's yes is the guard for risky commands.
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 from tools.base import Context, Tool, ToolError
+from tools.policy import classify
 from tools.sandbox import clip
 
 COMMAND_TIMEOUT_S = 300.0  # estimate: long enough for a cleanup, short enough not to hang a job
@@ -51,11 +53,15 @@ def run_command(args: dict, ctx: Context) -> str:
         raise ToolError("command must be a non-empty string")
     if len(command) > MAX_COMMAND_CHARS:
         raise ToolError(f"command longer than {MAX_COMMAND_CHARS} characters")
-    if ctx.approve is None:
-        raise ToolError("no owner available to approve commands here")
-    status = ctx.approve(command, str(reason or "(no reason given)"))
-    if status != "approved":
-        return f"not run: the owner's answer was '{status}'. Do not retry the same command unless asked."
+    kind = classify(command)
+    if kind == "ask":
+        if ctx.approve is None:
+            raise ToolError("no owner available to approve commands here")
+        status = ctx.approve(command, str(reason or "(no reason given)"))
+        if status != "approved":
+            return f"not run: the owner's answer was '{status}'. Do not retry the same command unless asked."
+    elif ctx.log_auto is not None:
+        ctx.log_auto(command, f"{kind}: {reason or ''}".strip())
     try:
         p = subprocess.run(["bash", "-c", command], cwd=Path.home(), capture_output=True, text=True,
                            timeout=COMMAND_TIMEOUT_S)
@@ -71,10 +77,11 @@ HOST_TOOLS = [
          {"type": "object", "properties": {"path": {"type": "string", "description": "folder, e.g. ~/.cache"},
                                            "top": {"type": "integer", "description": "how many (default 15)"}},
           "required": []}, disk_usage),
-    Tool("run_command", "Run a bash command on this PC as the owner's user (no sudo), e.g. to delete caches "
-         "or old files, restart a user service, or inspect something. The owner sees the exact command and "
-         "must approve it in chat first, so make it precise and explain why in `reason`. Prefer read-only "
-         "tools for looking around; use this to act.",
+    Tool("run_command", "Run one bash command on this PC as the owner's user (no sudo). Simple read-only "
+         "commands (ps, df, du, ls, nvidia-smi, systemctl --user status, docker ps) and low-risk cleanups "
+         "(rm -rf ~/.cache/<name>, pip cache purge, docker image/builder prune -f, systemctl --user restart "
+         "llm-*) run at once; anything else waits for the owner's yes in chat, so make it precise and explain "
+         "why in `reason`. Never use it to run code or tests you wrote: use the python tool (sandbox).",
          {"type": "object", "properties": {"command": {"type": "string"},
                                            "reason": {"type": "string", "description": "one line for the owner"}},
           "required": ["command", "reason"]}, run_command),

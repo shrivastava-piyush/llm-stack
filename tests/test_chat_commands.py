@@ -133,3 +133,10 @@ def test_old_files_are_not_attached(con, tmp_path):
     old.write_bytes(b"%PDF")
     c.add_file(con, "!room", old, now=1000.0)
     assert "old.pdf" not in jobs.get(con, h(con, "hi", now=1000.0 + c.FILE_WINDOW_S + 1).job_id).prompt
+
+
+def test_yes_all(con):
+    from agent import approvals
+    approvals.request(con, 3, "rm ~/a.log", "space")
+    assert h(con, "yes all").text == "Approved, running: rm ~/a.log (and the rest of this job)"
+    assert approvals._get(con, approvals.request(con, 3, "rm ~/b.log", "space")).status == "approved"

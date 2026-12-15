@@ -17,6 +17,7 @@ class Context:
     # asks the owner to approve a command that changes the PC: (command, reason) -> final status
     # ('approved', 'denied', 'expired'); None where nobody can approve (tests, trials)
     approve: Callable[[str, str], str] | None = None
+    log_auto: Callable[[str, str], None] | None = None  # records a command the policy ran without asking
     task: str = ""             # the job's task as given (for hand-offs)
     job_id: int | None = None
 

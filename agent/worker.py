@@ -30,7 +30,12 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
         approvals.init(con)
         return approvals.wait(con, approvals.request(con, job.id, command, reason))
 
-    ctx = Context(jobs.workspace(job.id, workspaces), approve=approve, task=job.prompt, job_id=job.id)
+    def log_auto(command: str, reason: str) -> None:
+        approvals.init(con)
+        approvals.log_auto(con, job.id, command, reason)
+
+    ctx = Context(jobs.workspace(job.id, workspaces), approve=approve, log_auto=log_auto, task=job.prompt,
+                  job_id=job.id)
     ctx.workspace.mkdir(parents=True, exist_ok=True)
     try:
         r = run_agent(backend, job.prompt, job_tools(), ctx, system=job.system or TOOL_SYSTEM,

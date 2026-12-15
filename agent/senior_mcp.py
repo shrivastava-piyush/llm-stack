@@ -32,9 +32,12 @@ def run_step(task: str, workspace: Path, job_id: int | None, n: int) -> str:
         approvals.init(con)
 
         def approve(command: str, reason: str) -> str:
+            if os.environ.get("LLM_APPROVALS") == "deny":  # trials: never ask the owner
+                return "denied"
             return approvals.wait(con, approvals.request(con, job_id, command, reason))
 
-        ctx = Context(workspace, approve=approve, task=task, job_id=job_id)
+        ctx = Context(workspace, approve=approve, task=task, job_id=job_id,
+                      log_auto=lambda command, reason: approvals.log_auto(con, job_id, command, reason))
         res = run_agent(backends[r.agent], task, local_tools(), ctx, system=TOOL_SYSTEM, audit_con=acon,
                         caller=f"senior-step:{job_id}")
     save_transcript(res, ctx, name=f"step-{n:02d}.json")

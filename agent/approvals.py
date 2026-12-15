@@ -18,9 +18,14 @@ CREATE TABLE IF NOT EXISTS approvals (
     command TEXT NOT NULL,
     reason TEXT NOT NULL,
     created REAL NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending',  -- pending | approved | denied | expired
+    status TEXT NOT NULL DEFAULT 'pending',  -- pending | approved | denied | expired | auto (policy, logged)
     announced INTEGER NOT NULL DEFAULT 0,
     decided REAL
+)"""
+GRANTS = """
+CREATE TABLE IF NOT EXISTS approval_grants (
+    job_id INTEGER PRIMARY KEY,   -- the owner said "yes all": the rest of this job runs without asking
+    created REAL NOT NULL
 )"""
 WAIT_S = 600.0  # estimate: how long a tool waits for the owner before giving up
 
@@ -36,6 +41,15 @@ class Approval:
 
 def init(con: sqlite3.Connection) -> None:
     con.execute(SCHEMA)
+    con.execute(GRANTS)
+    con.commit()
+
+
+def log_auto(con: sqlite3.Connection, job_id: int | None, command: str, reason: str) -> None:
+    """A command the policy let run without asking: kept for the record (never announced)."""
+    now = time.time()
+    con.execute("INSERT INTO approvals (job_id, command, reason, created, status, announced, decided)"
+                " VALUES (?, ?, ?, ?, 'auto', 1, ?)", (job_id, command, reason, now, now))
     con.commit()
 
 
@@ -46,8 +60,14 @@ def _get(con: sqlite3.Connection, approval_id: int) -> Approval:
 
 def request(con: sqlite3.Connection, job_id: int | None, command: str, reason: str,
             now: float | None = None) -> int:
-    cur = con.execute("INSERT INTO approvals (job_id, command, reason, created) VALUES (?, ?, ?, ?)",
-                      (job_id, command, reason, time.time() if now is None else now))
+    """Ask the owner; approved at once (and not announced) if they said "yes all" for this job."""
+    now = time.time() if now is None else now
+    granted = job_id is not None and con.execute("SELECT 1 FROM approval_grants WHERE job_id = ?",
+                                                 (job_id,)).fetchone() is not None
+    cur = con.execute("INSERT INTO approvals (job_id, command, reason, created, status, announced, decided)"
+                      " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (job_id, command, reason, now, "approved" if granted else "pending", int(granted),
+                       now if granted else None))
     con.commit()
     return cur.lastrowid
 
@@ -82,11 +102,16 @@ def has_pending(con: sqlite3.Connection) -> bool:
     return con.execute("SELECT 1 FROM approvals WHERE status = 'pending' LIMIT 1").fetchone() is not None
 
 
-def decide_oldest(con: sqlite3.Connection, approve: bool) -> Approval | None:
-    """Settle the oldest pending request (the one the owner saw first)."""
-    row = con.execute("SELECT id FROM approvals WHERE status = 'pending' ORDER BY id LIMIT 1").fetchone()
+def decide_oldest(con: sqlite3.Connection, approve: bool, rest_of_job: bool = False) -> Approval | None:
+    """Settle the oldest pending request (the one the owner saw first). `rest_of_job` ("yes all"):
+    also approve the job's other pending requests and every later one."""
+    row = con.execute("SELECT id, job_id FROM approvals WHERE status = 'pending' ORDER BY id LIMIT 1").fetchone()
     if row is None:
         return None
+    if approve and rest_of_job and row[1] is not None:
+        con.execute("INSERT OR IGNORE INTO approval_grants (job_id, created) VALUES (?, ?)", (row[1], time.time()))
+        con.execute("UPDATE approvals SET status = 'approved', decided = ? WHERE status = 'pending' AND job_id = ?",
+                    (time.time(), row[1]))
     con.execute("UPDATE approvals SET status = ?, decided = ? WHERE id = ? AND status = 'pending'",
                 ("approved" if approve else "denied", time.time(), row[0]))
     con.commit()

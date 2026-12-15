@@ -19,6 +19,7 @@ from tools.base import Context, FinalAnswer, Tool, ToolError
 
 REPO = Path(__file__).resolve().parents[1]
 AUDIT_DB = audit.DEFAULT_DB  # where hand-offs are counted; trials point this at their own file
+APPROVALS = "owner"          # "deny" in trials: steps Claude hands back never ask the owner
 SENIOR_SYSTEM = (
     "You are the senior agent of the owner's local AI system (llm-stack). A local model handed you this task "
     "because it looked too complex for it. You have no file, shell or web tools of your own: your only tool is "
@@ -36,7 +37,7 @@ def mcp_config(ctx: Context) -> Path:
     d = ctx.workspace / ".agent"
     d.mkdir(parents=True, exist_ok=True)
     env = {"LLM_WORKSPACE": str(ctx.workspace.resolve()), "PYTHONPATH": str(REPO),
-           "PATH": os.environ.get("PATH", ""), "HOME": str(Path.home())}
+           "PATH": os.environ.get("PATH", ""), "HOME": str(Path.home()), "LLM_APPROVALS": APPROVALS}
     if ctx.job_id is not None:
         env["LLM_JOB_ID"] = str(ctx.job_id)
     path = d / "senior-mcp.json"
