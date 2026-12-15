@@ -18,6 +18,7 @@ from agent.senior_mcp import SERVER_NAME, TOOL_NAMES
 from tools.base import Context, FinalAnswer, Tool, ToolError
 
 REPO = Path(__file__).resolve().parents[1]
+AUDIT_DB = audit.DEFAULT_DB  # where hand-offs are counted; trials point this at their own file
 SENIOR_SYSTEM = (
     "You are the senior agent of the owner's local AI system (llm-stack). A local model handed you this task "
     "because it looked too complex for it. The owner's Claude budget is limited: do the planning, judgement "
@@ -52,7 +53,7 @@ def hand_to_claude(args: dict, ctx: Context, run=run_claude, audit_db: Path | No
     if not ctx.task:
         raise ToolError("no task to hand over")
     reason = str(args.get("reason") or "complex task")
-    with closing(audit.connect(audit_db or audit.DEFAULT_DB)) as con:
+    with closing(audit.connect(audit_db or AUDIT_DB)) as con:
         usage_guard.init(con)
         ok, why = usage_guard.allowed(con)
         if not ok:

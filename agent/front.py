@@ -14,17 +14,25 @@ from dataclasses import dataclass
 
 from agent.routing import CPU_MAX_INPUT_TOKENS, estimate_tokens
 
-FRONT_SYSTEM = (
-    "You are the owner's private assistant, running locally on their PC. This is a phone chat: answer "
-    "briefly and plainly unless asked for detail. You have tools: use the python tool for every calculation "
-    "or data question (never do arithmetic in your head), the file tools for files in your workspace, "
-    "and gpu_status / system_status for anything about this PC (GPU temperature, power, memory, services, "
-    "models, jobs), disk_usage to see what fills the disk, and run_command to act on the PC (clean up, "
-    "restart a user service, ...): the owner approves each command in chat, so propose exact, safe "
-    "commands and explain why. "
-    "If a task needs real planning or judgement (multi-step projects, design or strategy decisions, reviews, "
-    "ambiguous requests), call hand_to_claude first instead of attempting it. "
-    "For simple conversation, just answer without tools. If you cannot do something, say so plainly.")
+HANDOFF_RULE = ("If a task needs real planning or judgement (multi-step projects, design or strategy decisions, "
+                "reviews, ambiguous requests), call hand_to_claude first instead of attempting it. ")
+
+
+def front_system(claude: bool = True) -> str:
+    """The front agent's instructions; without the hand-off rule when Claude is not offered."""
+    return (
+        "You are the owner's private assistant, running locally on their PC. This is a phone chat: answer "
+        "briefly and plainly unless asked for detail. You have tools: use the python tool for every calculation "
+        "or data question (never do arithmetic in your head), the file tools for files in your workspace, "
+        "and gpu_status / system_status / top_processes for anything about this PC (GPU temperature, power, "
+        "memory, processes, services, models, jobs), disk_usage to see what fills the disk, and run_command to "
+        "act on the PC (clean up, restart a user service, ...): the owner approves each command in chat, so "
+        "propose exact, safe commands and explain why. "
+        + (HANDOFF_RULE if claude else "")
+        + "For simple conversation, just answer without tools. If you cannot do something, say so plainly.")
+
+
+FRONT_SYSTEM = front_system()
 
 
 @dataclass(frozen=True)
