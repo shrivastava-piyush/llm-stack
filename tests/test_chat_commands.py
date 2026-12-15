@@ -196,3 +196,29 @@ def test_is_this_real_is_pushback(con):
     h(con, "x")
     answer_last(con, "a table of numbers")
     assert jobs.get(con, h(con, "How is this real?").job_id).senior
+
+
+@pytest.mark.parametrize("msg", ["Claude, what is 2+2?", "claude: hi", "@claude hi", "Ask Claude why CCL fell",
+                                 "hey claude what's new"])
+def test_owner_can_ask_claude_directly(con, msg):
+    out = h(con, msg)
+    assert jobs.get(con, out.job_id).senior
+    assert con.execute("SELECT route, route_reason FROM chat_jobs WHERE job_id = ?", (out.job_id,)).fetchone() \
+        == ("claude", "owner asked for Claude")
+
+
+def test_claude_prefix_is_stripped_and_plain_mentions_stay_local(con):
+    out = h(con, "Claude, what is 2+2?")
+    assert con.execute("SELECT user_text FROM chat_jobs WHERE job_id = ?", (out.job_id,)).fetchone()[0] \
+        == "what is 2+2?"
+    assert not jobs.get(con, h(con, "Claude Code is a CLI, right?").job_id).senior
+    assert not jobs.get(con, h(con, "Claudette's recipe").job_id).senior
+
+
+def test_claude_mode_is_per_chat(con):
+    assert "on" in h(con, "Claude on").text
+    assert jobs.get(con, h(con, "GPU temp?").job_id).senior
+    other = c.handle(con, "GPU temp?", "!other", "$e", status=lambda: "", health=UP.get, now=1000.0)
+    assert not jobs.get(con, other.job_id).senior  # another chat is unaffected
+    assert "off" in h(con, "claude off").text
+    assert not jobs.get(con, h(con, "GPU temp?").job_id).senior

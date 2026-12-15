@@ -109,7 +109,7 @@ def test_tool_job_without_answer_fails_without_retry(backend, tmp_path, monkeypa
     FakeLlama.reply = tool_turn("list_files", "{}")
     run_once(con, backend, None, workspaces=tmp_path / "ws")
     job = jobs.get(con, jid)
-    assert (job.status, job.error) == ("failed", "no final answer after 20 steps")
+    assert job.status == "failed" and job.error.startswith("no final answer after 20 steps (Claude unavailable:")
 
 
 def test_init_migrates_old_database(tmp_path):
@@ -168,6 +168,18 @@ def test_senior_job_goes_to_claude_first(backend, tmp_path, monkeypatch):
     FakeLlama.reply = None  # the GPU must not be called
     run_once(con, backend, None, workspaces=tmp_path / "ws")
     assert jobs.get(con, jid).result == "checked answer" and "not satisfied" in seen["reason"]
+
+
+def test_senior_job_says_when_claude_was_unavailable(backend, tmp_path, monkeypatch):
+    from tools import escalate
+    con = queue(tmp_path)
+    jid = jobs.submit(con, "gpu", "Owner: what is 2+2?", tools=True, senior=True)
+    FakeLlama.queue = [{**LLAMA_REPLY, "choices": [{"message": {"content": "4"}}]}]
+    monkeypatch.setattr(escalate, "hand_to_claude", lambda a, c: "Claude usage cap reached (test)")
+    run_once(con, backend, None, workspaces=tmp_path / "ws")
+    result = jobs.get(con, jid).result
+    assert result.startswith("⚠️ _Claude was not available (Claude usage cap reached (test)); the local model")
+    assert result.endswith("4")
 
 
 def test_unverified_analysis_is_not_delivered(backend, tmp_path, monkeypatch):

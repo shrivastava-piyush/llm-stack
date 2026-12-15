@@ -69,7 +69,8 @@ def claude_takeover(failed: AgentResult, ctx: Context) -> AgentResult:
     except FinalAnswer as f:
         return AgentResult(True, f.text.strip(), failed.steps, failed.tool_calls + 1, failed.messages)
     logging.warning(f"Claude takeover not possible: {note[:200]}")
-    return failed
+    return AgentResult(False, f"{failed.answer} (Claude unavailable: {note[:200]})", failed.steps,
+                       failed.tool_calls, failed.messages)
 
 
 def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backend,
@@ -86,11 +87,15 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
     ctx = Context(jobs.workspace(job.id, workspaces, job.workspace), approve=approve, log_auto=log_auto,
                   task=job.prompt, job_id=job.id)
     ctx.workspace.mkdir(parents=True, exist_ok=True)
-    r = None
-    if job.senior:  # analysis work or owner pushback: Claude handles it (the local agent if Claude can't)
-        r = claude_takeover(AgentResult(False, "analysis work or the owner was not satisfied with the previous "
-                                        "answer: plan it, check it, and compute with real data", 0, 0, []), ctx)
-        r = r if r.ok else None
+    r, fallback = None, ""
+    if job.senior:  # analysis, pushback or the owner asked for Claude: Claude handles it (local agent if it can't)
+        r = claude_takeover(AgentResult(False, "the owner asked for Claude, or analysis work, or the owner was not "
+                                        "satisfied with the previous answer: plan it, check it, and compute with "
+                                        "real data", 0, 0, []), ctx)
+        if not r.ok:  # say so: the owner expects Claude's answer
+            fallback = f"⚠️ _Claude was not available ({r.answer.split('Claude unavailable: ', 1)[-1].removesuffix(')')[:150]}); " \
+                       f"the local model answered._\n\n"
+            r = None
     if r is None:
         try:
             r = run_agent(backend, job.prompt, job_tools(), ctx, system=job.system or TOOL_SYSTEM,
@@ -111,7 +116,7 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
     if r.ok and verify.is_analysis(job.prompt):
         r = verified(r, ctx, job)
     if r.ok:
-        jobs.finish(con, job.id, r.answer)
+        jobs.finish(con, job.id, fallback + r.answer)
         logging.info(f"Job {job.id} finished ({r.steps} steps, {r.tool_calls} tool calls)")
     else:
         jobs.fail(con, job.id, r.answer)

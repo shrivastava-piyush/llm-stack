@@ -27,7 +27,10 @@ Commands:
   new <name>     start a new chat (project)
   status         local models and today's use
   jobs           recent jobs
-  cancel <id>    cancel a queued or running job"""
+  cancel <id>    cancel a queued or running job
+Talk to Claude (on the PC) instead of the local model:
+  claude, <message>   this message only
+  claude on | off     every message in this chat (uses Claude's limited budget)"""
 
 
 NOT_YET = {"review", "power"}  # planned commands (§8), not built yet
@@ -55,6 +58,11 @@ CREATE TABLE IF NOT EXISTS chat_files (
     job_id INTEGER          -- set when a message used it
 )"""
 FILE_WINDOW_S = 3600.0  # files sent in the last hour go with the next message
+MODE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS chat_modes (
+    room_id TEXT PRIMARY KEY,
+    claude INTEGER NOT NULL DEFAULT 0   -- 1: every message in this chat goes to Claude (owner's choice)
+)"""
 COLUMNS = {"threaded": "INTEGER NOT NULL DEFAULT 1", "user_text": "TEXT",  # added after the first version
            "route": "TEXT", "route_reason": "TEXT"}
 
@@ -76,6 +84,7 @@ def init(con: sqlite3.Connection) -> None:
     approvals.init(con)
     memory.init(con)
     con.execute(FILES_SCHEMA)
+    con.execute(MODE_SCHEMA)
     con.execute(SCHEMA)
     have = {row[1] for row in con.execute("PRAGMA table_info(chat_jobs)")}
     for col, decl in COLUMNS.items():
@@ -114,6 +123,13 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
         extra = " (and the rest of this job)" if answer in YES_ALL and a.status == "approved" else ""
         return Outgoing(f"{'Approved, running' if a.status == 'approved' else 'Denied, not running'}: "
                         f"{a.command}{extra}")
+    if msg.lower().rstrip(".!") in ("claude on", "claude off"):
+        on = msg.lower().rstrip(".!").endswith("on")
+        con.execute("INSERT INTO chat_modes (room_id, claude) VALUES (?, ?) ON CONFLICT(room_id) DO UPDATE SET"
+                    " claude = excluded.claude", (room_id, int(on)))
+        con.commit()
+        return Outgoing("🟣 **Claude mode on**: every message in this chat goes to Claude. Turn off with: claude off"
+                        if on else "⚪ **Claude mode off**: the assistant picks the model again.")
     if word == "new":
         name = msg.split(maxsplit=1)[1].strip()[:60] if len(msg.split(maxsplit=1)) > 1 else ""
         return Outgoing("usage: new <name>") if not name else Outgoing("", new_room=name)
@@ -122,7 +138,11 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     limit, window = CHAT_RATE_LIMIT
     if recent_message_count(con, now, window) >= limit:
         return Outgoing(f"rate limit: at most {limit} messages per {window / 60:.0f} minutes")
-    senior = wants_senior(con, room_id, msg)
+    asked = ASK_CLAUDE.match(msg)
+    if asked and msg[asked.end():].strip():
+        msg = msg[asked.end():].strip()
+    why = "owner asked for Claude" if asked or claude_mode(con, room_id) else None
+    senior = why is not None or wants_senior(con, room_id, msg)
     prompt = memory.prompt(con, room_id, msg)
     files = pending_files(con, room_id, now)
     if files:
@@ -139,9 +159,17 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     con.executemany("UPDATE chat_files SET job_id = ? WHERE id = ?", [(job_id, i) for i, _ in files])
     con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text, route, route_reason)"
                 " VALUES (?,?,?,?,0,?,?,?)", (job_id, room_id, event_id, now, msg, "claude" if senior else r.agent,
-                                              "analysis or pushback" if senior else r.reason))
+                                              why or ("analysis or pushback" if senior else r.reason)))
     con.commit()
     return Outgoing("", job_id, quiet=True)
+
+
+ASK_CLAUDE = re.compile(r"^(?:@?claude\s*[,:]|@claude\b|(?:ask|hey|hi) claude\b[,:]?)\s*", re.I)  # "claude, ..."
+
+
+def claude_mode(con: sqlite3.Connection, room_id: str) -> bool:
+    row = con.execute("SELECT claude FROM chat_modes WHERE room_id = ?", (room_id,)).fetchone()
+    return bool(row and row[0])
 
 
 RETRY = re.compile(r"\b(?:try again|retry|redo|dig deeper|go deeper|look (?:again|deeper)|check again|"
