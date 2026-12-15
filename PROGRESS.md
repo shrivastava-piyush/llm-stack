@@ -179,10 +179,22 @@
   2 years of data). Owner asked for a test of "GPU routes" vs "Claude routes": design in the open questions.
   Note: CPU llama-server RSS 8.5 GiB (mmap'd weights counted; unit MemoryMax 6G): check against the 5 GiB budget.
 
+- 2026-12-14 (session close): routing A/B `trials/routing_ab.py`. Simple 8 + hard 8: GPU only 14/16, GPU routes
+  16/16, Claude first 16/16 (16 Claude calls, ~4.5K tokens each); the GPU handed off 0/16 times, so "GPU routes"
+  behaved as GPU only (its 2-task edge is run-to-run noise). Complex tier (5 file tasks): incomplete; sales and
+  log right in all arms; meeting (DST trap) wrong in all arms (Claude-first failed on a built-in Read attempt,
+  since fixed). Conclusion so far: the GPU's self-assessment does not trigger hand-offs (overconfident).
+  Live setting for now: GPU first, hand_to_claude available (rarely used). Also built this session: images
+  (view_image; mmproj downloaded, server restart pending), PDF/Word/Excel (read_document), phone attachments,
+  approval policy (read-only/low-risk/trash-delete run without asking; only owner jobs can ask; "yes all"),
+  e2e approval check `trials/e2e_approvals.py` (3/3 PASS, 0 live requests).
+
 ### Open questions
-- A/B of routing (needs the owner's OK to spend Claude budget): fixed set of ~16 tasks (8 simple, 8 hard with
-  checkable answers); arms: GPU only / GPU routes to Claude / Claude first. Measure: correct answers (exact
-  McNemar), routing decisions vs labels, Claude calls and tokens, latency. Estimated cost ~25 Sonnet calls.
+- Routing decision (next session): finish the complex tier (c-bugfix all arms, c-meeting re-run, ~5-10 Claude
+  calls), then choose between Claude first / GPU first with evidence-based hand-off (tool failures, step limit,
+  CPU checker flag, multi-step file tasks) / GPU only + "use Claude". GPU self-assessment is ruled out.
+- Restart llm-gpu-server to load the vision projector (CPU, --no-mmproj-offload); test view_image live.
+- Automatic trash purge (empty_trash) on a timer; "empty trash" chat command.
 
 ### Blocked on user
 
