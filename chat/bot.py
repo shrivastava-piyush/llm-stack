@@ -91,6 +91,7 @@ class Bot:
         CRYPTO.mkdir(mode=0o700, exist_ok=True)
         self.client = AsyncClient(HOMESERVER, self.me["user_id"], store_path=str(CRYPTO),
                                   config=AsyncClientConfig(encryption_enabled=True, store_sync_tokens=True))
+        self.db = db
         self.con = sqlite3.connect(db)
         commands.init(self.con)
         self.state = read_json(DIR / "state.json")
@@ -116,8 +117,9 @@ class Bot:
         return r.room_id
 
     def stats_now(self, period: stats.Period) -> str:
-        with closing(audit.connect()) as acon:
-            return stats.report(acon, self.con, period)
+        """Runs in a worker thread (asyncio.to_thread): its own connections, since SQLite ones are per-thread."""
+        with closing(audit.connect()) as acon, closing(sqlite3.connect(self.db)) as jcon:
+            return stats.report(acon, jcon, period)
 
     async def post_dashboard(self) -> None:
         """Alerts as they happen; the weekly report on Monday from 09:00 (once per week, caught up if missed)."""
