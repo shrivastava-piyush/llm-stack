@@ -1,5 +1,6 @@
 from tools.base import Context, Registry
-from tools.system import SYSTEM_TOOLS, cpu_temp_c, format_gpus, gpu_status, meminfo, system_status
+from tools.system import (SYSTEM_TOOLS, cpu_temp_c, format_gpus, format_ps, gpu_status, meminfo, system_status,
+                          top_processes)
 
 ROW = "0, NVIDIA GeForce RTX 3090, 43, 18.52, 200.00, 23427, 24576, 0, 210, 0"
 
@@ -40,5 +41,13 @@ def test_system_status_on_this_machine(tmp_path):
 
 def test_registered_without_arguments(tmp_path):
     reg = Registry(SYSTEM_TOOLS)
-    assert reg.names() == ["gpu_status", "system_status"]
+    assert reg.names() == ["gpu_status", "system_status", "top_processes"]
     assert reg.schemas()[0]["function"]["parameters"]["required"] == []
+
+
+def test_top_processes(tmp_path):
+    ps = "4194304 12.5 llama-server /opt/llama/llama-server -m model.gguf\n1048576 0.3 python python -m chat.bot\n"
+    assert format_ps(ps, 1) == "  4.00 GiB   12.5 % CPU  /opt/llama/llama-server -m model.gguf"
+    out = top_processes({"top": 2}, Context(tmp_path), query=lambda cmd: ps)
+    assert out.splitlines()[2] == "  1.00 GiB    0.3 % CPU  python -m chat.bot"
+    assert top_processes({}, Context(tmp_path)).startswith("RAM        CPU        command\n")  # live
