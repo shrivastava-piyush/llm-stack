@@ -167,6 +167,23 @@
   deleting outside its job folder" with "only with the owner's yes". Live: GPU temperature and the biggest home
   folders answered from chat in 6 s each.
 
+- 2026-12-14: owner decision: the GPU front agent routes (decides complexity); complex tasks go to Claude, which
+  decides what to hand back; hand-backs are fresh local runs (new context) sharing the job workspace; routing must
+  be cheap. Done (step 5 slice 1): `hand_to_claude` tool (no extra routing call: the decision is part of the
+  agent's first turn), `agent/claude_cli.py` (`claude -p`, Sonnet, no built-in tools, only the
+  `run_local_task` MCP tool from `agent/senior_mcp.py`), `agent/usage_guard.py` (estimates: 6 hand-offs per 5 h,
+  20 per day; a "limit" error blocks for 5 h). Also: read-only `top_processes`; workers requeue jobs cut off by a
+  restart (job 21, an owner message, was stuck "running" after a worker restart).
+  First live test (job 22, "keep this fund with a 1.5% fee?"): the GPU agent did NOT hand off and answered alone,
+  with flaws (arithmetic-mean annual return 16.70% instead of CAGR 15.76%, assumed net of fee, strong verdict from
+  2 years of data). Owner asked for a test of "GPU routes" vs "Claude routes": design in the open questions.
+  Note: CPU llama-server RSS 8.5 GiB (mmap'd weights counted; unit MemoryMax 6G): check against the 5 GiB budget.
+
+### Open questions
+- A/B of routing (needs the owner's OK to spend Claude budget): fixed set of ~16 tasks (8 simple, 8 hard with
+  checkable answers); arms: GPU only / GPU routes to Claude / Claude first. Measure: correct answers (exact
+  McNemar), routing decisions vs labels, Claude calls and tokens, latency. Estimated cost ~25 Sonnet calls.
+
 ### Blocked on user
 
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
