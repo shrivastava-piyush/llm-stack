@@ -48,7 +48,8 @@ def build_server(workspace: Path, job_id: int | None) -> MCPServer:
 
     @server.tool(description=(
         "Hand one self-contained step to the local worker agent (Qwen3.5-35B on this PC's GPU). It has: a python "
-        "sandbox (numpy, pandas, no network), file tools in the shared job workspace, read-only PC status "
+        "sandbox (numpy, pandas, no network), file tools in the shared job workspace, image viewing and "
+        "PDF/Word/Excel reading, read-only PC status "
         "(GPU, CPU, RAM, disk, services), and shell commands that the owner approves in chat. It starts with a "
         "fresh context each call: say exactly what to do, which files to read or write, and what to return."))
     def run_local_task(task: str) -> str:

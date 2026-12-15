@@ -12,11 +12,12 @@ FILES=(
   "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf 12109566624"
   "https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF/resolve/main/Qwen3.5-35B-A3B-UD-IQ4_XS.gguf 17486174848"
   "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf 2740937888"
+  "https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf 899283648 mmproj-Qwen3.5-35B-A3B-F16.gguf"
 )
 
 for entry in "${FILES[@]}"; do
-  read -r url size <<<"$entry"
-  out="$DEST/$(basename "$url")"
+  read -r url size name <<<"$entry"  # name: optional local file name (default: from the URL)
+  out="$DEST/${name:-$(basename "$url")}"
   if [[ -f "$out" && $(stat -c %s "$out") -eq $size ]]; then
     echo "ok (cached)  $(basename "$out")"; continue
   fi

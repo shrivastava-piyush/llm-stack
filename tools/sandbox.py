@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from tools.base import Context, Tool, ToolError
 
-IMAGE = os.environ.get("LLM_SANDBOX_IMAGE", "llm-sandbox:1")
+IMAGE = os.environ.get("LLM_SANDBOX_IMAGE", "llm-sandbox:2")
 TIMEOUT_S = 120.0        # estimate: enough for pandas work on job-sized data
 MAX_OUTPUT_CHARS = 20_000
 MEMORY = "2g"            # estimate, inside the PC's free RAM next to the CPU model
