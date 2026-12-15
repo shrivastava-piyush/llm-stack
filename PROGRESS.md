@@ -157,6 +157,11 @@
   Next (routing checks without the owner): CPU checker reviews each answer after it is sent; daily routing
   report (routes, fallbacks, failures, latency, checker flags) and alerts only on anomalies; a fixed routing test
   set run on every rule change; Claude as a route in step 5 (usage guard).
+- 2026-12-14: chat bot end-to-end encryption (Element encrypts chats the owner creates; the bot could not read
+  them and stayed silent: a test gap, the API-based e2e sent unencrypted). Bot now has device keys
+  (~/llm-data/matrix/crypto), decrypts text and files, replies visibly when it cannot decrypt.
+  trials/e2e_chat.py now creates an encrypted chat and sends encrypted, like Element (failed on the old bot,
+  passes now). Not yet verified from the owner's real Element client.
 - 2026-12-14: multiple chats = projects (owner decision). Each chat: own history, running notes (CPU model
   folds turns older than the last 8 into a summary, chat/memory.py), own folder (~/llm-data/rooms/<hash>),
   own approvals ("yes" only answers that chat's requests). No session is kept alive: every message is a

@@ -1,7 +1,9 @@
 """Matrix bot (plan §8): the owner's chat <-> the job queue. Thin transport around chat/commands.py.
 
 - Talks to the local Tuwunel over 127.0.0.1 (no TLS needed on the same host).
-- Accepts messages only from the owner account, only in its direct room; ignores history from before start.
+- Accepts messages only from the owner account, in the owner's chats with the bot; ignores older history.
+- End-to-end encryption: Element encrypts the chats the owner creates, so the bot has its own device keys
+  (store in ~/llm-data/matrix/crypto) and decrypts; a message it cannot decrypt gets a visible reply.
 - Plain messages are a chat (typing indicator, direct reply); `job:` / `cpu:` tasks answer in a thread.
 Secrets/state in ~/llm-data/matrix/: accounts.json (from setup), session.json, state.json.
 
@@ -17,8 +19,9 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from nio import (AsyncClient, DownloadError, InviteMemberEvent, LoginResponse, MatrixRoom, RoomCreateResponse,
-                 RoomMessageMedia, RoomMessageText)
+from nio import (AsyncClient, AsyncClientConfig, DownloadError, InviteMemberEvent, LoginResponse, MatrixRoom,
+                 MegolmEvent, RoomCreateResponse, RoomEncryptedMedia, RoomMessageMedia, RoomMessageText)
+from nio.crypto.attachments import decrypt_attachment
 from nio.api import RoomPreset, RoomVisibility
 
 from agent import approvals, audit, jobs
@@ -29,6 +32,7 @@ from chat import commands, memory
 HOMESERVER = os.environ.get("LLM_MATRIX_URL", "http://127.0.0.1:8008")
 DIR = Path.home() / "llm-data/matrix"
 POLL_S = 3.0
+CRYPTO = DIR / "crypto"        # the bot device's encryption keys (secret)
 INBOX = DIR / "inbox"          # files the owner sends; copied into a job's workspace when used
 MAX_FILE_BYTES = 50 * 2**20    # estimate: enough for photos and documents
 log = logging.getLogger("chat.bot")
@@ -65,11 +69,17 @@ class Bot:
         accounts = read_json(DIR / "accounts.json")
         self.owner = accounts["owner"]["user_id"]
         self.me = accounts["llmbot"]
-        self.client = AsyncClient(HOMESERVER, self.me["user_id"])
+        CRYPTO.mkdir(mode=0o700, exist_ok=True)
+        self.client = AsyncClient(HOMESERVER, self.me["user_id"], store_path=str(CRYPTO),
+                                  config=AsyncClientConfig(encryption_enabled=True, store_sync_tokens=True))
         self.con = sqlite3.connect(db)
         commands.init(self.con)
         self.state = read_json(DIR / "state.json")
         self.state.setdefault("rooms", [])
+
+    async def send(self, room_id: str, event_type: str, content: dict):
+        """Send to a chat, encrypted if the chat is (the owner's own devices need no verification here)."""
+        return await self.client.room_send(room_id, event_type, content, ignore_unverified_devices=True)
 
     def is_chat(self, room_id: str) -> bool:
         """The owner's chats with the bot: the first one plus every one made with 'new' or by invitation."""
@@ -116,7 +126,7 @@ class Bot:
             text = f"New chat '{name}' created: accept the invitation to open it."
         else:
             text = f"could not create the chat: {getattr(r, 'message', r)}"
-        await self.client.room_send(room.room_id, "m.room.message", direct_reply(event.event_id, text))
+        await self.send(room.room_id, "m.room.message", direct_reply(event.event_id, text))
 
     async def on_message(self, room: MatrixRoom, event: RoomMessageText) -> None:
         if event.sender != self.owner or not self.is_chat(room.room_id):
@@ -131,9 +141,21 @@ class Bot:
         elif out.quiet:  # chat: show "typing" until the answer is posted
             await self.client.room_typing(room.room_id, True, timeout=120_000)
         else:
-            await self.client.room_send(room.room_id, "m.room.message", thread_reply(event.event_id, out.text))
+            await self.send(room.room_id, "m.room.message", thread_reply(event.event_id, out.text))
 
-    async def on_media(self, room: MatrixRoom, event: RoomMessageMedia) -> None:
+    async def on_undecryptable(self, room: MatrixRoom, event: MegolmEvent) -> None:
+        """Never stay silent: say so, and ask the owner's devices for the missing key."""
+        if event.sender != self.owner or not self.is_chat(room.room_id):
+            return
+        log.warning("cannot decrypt %s in %s (session %s)", event.event_id, room.room_id, event.session_id)
+        try:
+            await self.client.request_room_key(event)
+        except Exception as e:  # noqa: BLE001 - asking for the key is best effort; the reply below matters
+            log.warning("room key request failed: %s", e)
+        await self.send(room.room_id, "m.room.message", direct_reply(
+            event.event_id, "I could not decrypt this message (my keys for it are missing). Please send it again."))
+
+    async def on_media(self, room: MatrixRoom, event: RoomMessageMedia | RoomEncryptedMedia) -> None:
         """A photo or file from the owner: save it; the next message can use it."""
         if event.sender != self.owner or not self.is_chat(room.room_id):
             return
@@ -147,11 +169,14 @@ class Bot:
             if isinstance(r, DownloadError) or len(r.body) > MAX_FILE_BYTES:
                 text = f"could not download {name}: {getattr(r, 'message', 'too large')}"
             else:
+                body = r.body
+                if isinstance(event, RoomEncryptedMedia):
+                    body = decrypt_attachment(body, event.key["k"], event.hashes["sha256"], event.iv)
                 path = INBOX / event.event_id.strip("$").replace("/", "_") / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(r.body)
+                path.write_bytes(body)
                 text = commands.add_file(self.con, room.room_id, path)
-        await self.client.room_send(room.room_id, "m.room.message", direct_reply(event.event_id, text))
+        await self.send(room.room_id, "m.room.message", direct_reply(event.event_id, text))
 
     async def on_invite(self, room: MatrixRoom, event: InviteMemberEvent) -> None:
         if event.sender == self.owner and event.state_key == self.me["user_id"]:
@@ -163,13 +188,13 @@ class Bot:
             memory.maintain(self.con)  # keep each chat's notes up to date (CPU model)
             for a in approvals.pending_unannounced(self.con):
                 room = commands.job_room(self.con, a.job_id) or self.state["room_id"]
-                r = await self.client.room_send(room, "m.room.message",
+                r = await self.send(room, "m.room.message",
                                                 {"msgtype": "m.text", "body": commands.approval_prompt(a)})
                 if getattr(r, "event_id", None):
                     approvals.mark_announced(self.con, a.id)
             for f in commands.finished(self.con):
                 content = (thread_reply if f.threaded else direct_reply)(f.event_id, f.text)
-                r = await self.client.room_send(f.room_id, "m.room.message", content)
+                r = await self.send(f.room_id, "m.room.message", content)
                 if not f.threaded:
                     await self.client.room_typing(f.room_id, False)
                 if getattr(r, "event_id", None):
@@ -188,7 +213,8 @@ class Bot:
                 await self.client.join(rid)
                 self.add_chat(rid)
         self.client.add_event_callback(self.on_message, RoomMessageText)
-        self.client.add_event_callback(self.on_media, RoomMessageMedia)
+        self.client.add_event_callback(self.on_media, (RoomMessageMedia, RoomEncryptedMedia))
+        self.client.add_event_callback(self.on_undecryptable, MegolmEvent)
         self.client.add_event_callback(self.on_invite, InviteMemberEvent)
         log.info("bot ready in %s", room)
         await asyncio.gather(self.client.sync_forever(timeout=30_000), self.report_finished())
