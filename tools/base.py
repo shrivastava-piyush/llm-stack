@@ -17,10 +17,20 @@ class Context:
     # asks the owner to approve a command that changes the PC: (command, reason) -> final status
     # ('approved', 'denied', 'expired'); None where nobody can approve (tests, trials)
     approve: Callable[[str, str], str] | None = None
+    task: str = ""             # the job's task as given (for hand-offs)
+    job_id: int | None = None
 
 
 class ToolError(Exception):
     """A user-facing tool failure; its message goes back to the model."""
+
+
+class FinalAnswer(Exception):
+    """Raised by a tool whose output is the job's final answer (e.g. Claude took the task over)."""
+
+    def __init__(self, text: str):
+        super().__init__(text)
+        self.text = text
 
 
 @dataclass(frozen=True)
@@ -70,6 +80,8 @@ class Registry:
                 return f"error: missing argument '{p}'"
         try:
             return tool.run(arguments, ctx)
+        except FinalAnswer:
+            raise
         except ToolError as e:
             return f"error: {e}"
         except Exception as e:

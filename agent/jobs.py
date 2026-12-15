@@ -313,6 +313,15 @@ def requeue_stale(con: sqlite3.Connection, older_than_s: float) -> int:
     return cur.rowcount
 
 
+def requeue_orphans(con: sqlite3.Connection, agent: str) -> int:
+    """At worker start: jobs of this agent still marked running were cut off by a restart (one worker
+    per agent), so queue them again. Returns the number requeued."""
+    cur = con.execute("UPDATE jobs SET status = 'queued', updated = ? WHERE status = 'running' AND agent = ?",
+                      (_now(), agent))
+    con.commit()
+    return cur.rowcount
+
+
 def counts(con: sqlite3.Connection) -> dict[str, int]:
     """Return a mapping of status to the number of jobs in that status."""
     cur = con.execute(

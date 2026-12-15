@@ -22,6 +22,8 @@ FRONT_SYSTEM = (
     "models, jobs), disk_usage to see what fills the disk, and run_command to act on the PC (clean up, "
     "restart a user service, ...): the owner approves each command in chat, so propose exact, safe "
     "commands and explain why. "
+    "If a task needs real planning or judgement (multi-step projects, design or strategy decisions, reviews, "
+    "ambiguous requests), call hand_to_claude first instead of attempting it. "
     "For simple conversation, just answer without tools. If you cannot do something, say so plainly.")
 
 

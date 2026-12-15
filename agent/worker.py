@@ -19,15 +19,8 @@ import agent.audit as audit
 import agent.jobs as jobs
 from agent import approvals
 from agent.loop import TOOL_SYSTEM, run_agent, save_transcript
-from tools.base import Context, Registry
-from tools.files import FILE_TOOLS
-from tools.sandbox import PYTHON_TOOL
-from tools.host import HOST_TOOLS
-from tools.system import SYSTEM_TOOLS
-
-
-def job_tools() -> Registry:
-    return Registry([*FILE_TOOLS, PYTHON_TOOL, *SYSTEM_TOOLS, *HOST_TOOLS])
+from tools.base import Context
+from tools.registry import job_tools
 
 
 def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backend,
@@ -37,7 +30,7 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
         approvals.init(con)
         return approvals.wait(con, approvals.request(con, job.id, command, reason))
 
-    ctx = Context(jobs.workspace(job.id, workspaces), approve=approve)
+    ctx = Context(jobs.workspace(job.id, workspaces), approve=approve, task=job.prompt, job_id=job.id)
     ctx.workspace.mkdir(parents=True, exist_ok=True)
     try:
         r = run_agent(backend, job.prompt, job_tools(), ctx, system=job.system or TOOL_SYSTEM,
@@ -114,6 +107,8 @@ def run_forever(
     audit_con = audit.connect(audit_db)  # creates the audit table
     try:
         jobs.init(con)
+        if n := jobs.requeue_orphans(con, backend.name):
+            logging.info(f"requeued {n} job(s) cut off by the last restart")
         last_requeue = 0.0
         while not stop.is_set():
             now = time.time()

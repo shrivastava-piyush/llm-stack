@@ -12,7 +12,7 @@ from typing import Callable
 
 from agent import audit
 from agent.backends import Backend, Reply
-from tools.base import Context, Registry
+from tools.base import Context, FinalAnswer, Registry
 
 TOOL_SYSTEM = (
     "You are a careful worker agent. Work in the job workspace with the tools you have. "
@@ -60,7 +60,11 @@ def run_agent(backend: Backend, task: str, registry: Registry, ctx: Context, *,
         if not reply.tool_calls:
             return AgentResult(True, reply.text.strip(), step, n_tools, messages)
         for call, sent in zip(reply.tool_calls, msg["tool_calls"]):
-            out = registry.call(call.name, call.arguments, ctx)
+            try:
+                out = registry.call(call.name, call.arguments, ctx)
+            except FinalAnswer as f:  # a tool (Claude hand-off) produced the answer
+                messages.append({"role": "tool", "tool_call_id": sent["id"], "content": f.text})
+                return AgentResult(True, f.text.strip(), step, n_tools + 1, messages)
             n_tools += 1
             if on_tool:
                 on_tool(call.name, call.arguments, out)

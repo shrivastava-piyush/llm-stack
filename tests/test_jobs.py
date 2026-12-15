@@ -190,3 +190,13 @@ def test_submit_copies_files_or_rolls_back(tmp_path, bad):
         submit(con, "gpu", "p", files=tuple(tmp_path / b for b in bad), workspaces=ws_root)
     assert con.execute("SELECT count(*) FROM jobs").fetchone() == (1,)
     assert not (ws_root / str(jid + 1)).exists()
+
+
+def test_requeue_orphans_only_for_this_agent(tmp_path):
+    from agent.jobs import requeue_orphans
+    con = sqlite3.connect(tmp_path / "j.db")
+    init(con)
+    g, c = submit(con, "gpu", "a"), submit(con, "cpu", "b")
+    claim(con, "gpu"), claim(con, "cpu")
+    assert requeue_orphans(con, "gpu") == 1
+    assert (get(con, g).status, get(con, c).status) == ("queued", "running")
