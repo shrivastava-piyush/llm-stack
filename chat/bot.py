@@ -180,9 +180,9 @@ class Bot:
         await self.login()
         room = await self.ensure_room()
         await self.client.sync(timeout=0, full_state=True)  # skip history: callbacks only see new events
-        for rid, r in self.client.rooms.items():  # chats the owner shares with the bot (only the owner can invite)
-            if self.owner in r.users:
-                self.add_chat(rid)
+        self.state["rooms"] = [rid for rid, r in self.client.rooms.items()  # chats shared with the owner now
+                               if self.owner in r.users and rid != self.state.get("room_id")]
+        write_private(DIR / "state.json", self.state)
         for rid, r in self.client.invited_rooms.items():  # invitations sent while the bot was down
             if self.owner in r.users or r.inviter == self.owner:
                 await self.client.join(rid)
