@@ -53,3 +53,27 @@ def test_audit_and_transcript(backend, tmp_path):
     save_transcript(r, ctx)
     saved = json.loads((tmp_path / ".agent/transcript.json").read_text())
     assert saved["ok"] and saved["answer"] == "done" and saved["messages"][-1]["content"] == "done"
+
+
+def test_malformed_tool_call_is_retried_with_a_note(backend, tmp_path, monkeypatch):
+    from agent import loop
+    from agent.backends import BackendError
+    calls = []
+    real = loop.audit.audited_chat
+
+    def flaky(con, caller, b, messages, **kw):
+        calls.append(len(messages))
+        if len(calls) == 1:
+            raise BackendError('gpu: HTTP 500 b\'{"error":{"message":"Failed to parse tool call arguments as JSON"}}\'')
+        return real(con, caller, b, messages, **kw)
+    monkeypatch.setattr(loop.audit, "audited_chat", flaky)
+    r = run_agent(backend, "t", Registry(FILE_TOOLS), Context(tmp_path))
+    assert r.ok and r.answer == "hello" and calls == [2, 3]
+    assert r.messages[2] == {"role": "user", "content": loop.BAD_CALL_NOTE}
+
+
+def test_other_backend_errors_still_raise(tmp_path):
+    import pytest
+    from agent.backends import Backend, BackendError
+    with pytest.raises(BackendError):
+        run_agent(Backend("gpu", "http://127.0.0.1:9"), "t", Registry(FILE_TOOLS), Context(tmp_path))

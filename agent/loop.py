@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from agent import audit
-from agent.backends import Backend, Reply
+from agent.backends import Backend, BackendError, Reply
 from tools.base import Context, FinalAnswer, Registry
 
 TOOL_SYSTEM = (
@@ -21,6 +21,10 @@ TOOL_SYSTEM = (
     "without calling a tool. If you cannot finish, say what is missing.")
 MAX_STEPS = 20          # estimate: model turns per job before giving up
 MAX_TOKENS = 4096       # per turn; must exceed the server's reasoning budget (2048)
+BAD_CALL = "Failed to parse tool call"  # llama-server's error when the model emits malformed tool-call JSON
+MAX_BAD_CALLS = 2
+BAD_CALL_NOTE = ("Your last tool call was not valid JSON (often a very long or cut-off argument) and was "
+                 "rejected. Try again with a shorter call: keep code compact, and split long work into steps.")
 
 
 @dataclass(frozen=True)
@@ -48,10 +52,17 @@ def run_agent(backend: Backend, task: str, registry: Registry, ctx: Context, *,
               caller: str = "agent", on_tool: Callable[[str, dict | None, str], None] | None = None,
               ) -> AgentResult:
     messages: list[dict] = [{"role": "system", "content": system}, {"role": "user", "content": task}]
-    n_tools = 0
+    n_tools = bad_calls = 0
     for step in range(1, max_steps + 1):
-        reply = audit.audited_chat(audit_con, caller, backend, messages, max_tokens=max_tokens,
-                                   temperature=temperature, tools=registry.schemas())
+        try:
+            reply = audit.audited_chat(audit_con, caller, backend, messages, max_tokens=max_tokens,
+                                       temperature=temperature, tools=registry.schemas())
+        except BackendError as e:
+            if BAD_CALL not in str(e) or bad_calls >= MAX_BAD_CALLS:
+                raise
+            bad_calls += 1
+            messages.append({"role": "user", "content": BAD_CALL_NOTE})
+            continue
         if reply.empty:
             return AgentResult(False, f"empty reply at step {step} (thinking used all {max_tokens} tokens)",
                                step, n_tools, messages)

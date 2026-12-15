@@ -25,7 +25,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from agent import audit, usage_guard
-from agent.backends import default_backends
+from agent.backends import BackendError, default_backends
 from agent.front import front_system
 from agent.loop import run_agent, save_transcript
 from tools import escalate
@@ -197,9 +197,12 @@ def run_arm(arm: str, task: Task, root: Path, acon: sqlite3.Connection) -> Outco
             text, ok = f.text, True
     else:
         claude = arm == "gpu_routes"
-        r = run_agent(default_backends()["gpu"], task.prompt, job_tools() if claude else local_tools(), ctx,
-                      system=front_system(claude), temperature=0.0, audit_con=acon,
-                      caller=f"trial:routing:{arm}")
+        try:
+            r = run_agent(default_backends()["gpu"], task.prompt, job_tools() if claude else local_tools(), ctx,
+                          system=front_system(claude), temperature=0.0, audit_con=acon,
+                          caller=f"trial:routing:{arm}")
+        except BackendError as e:  # a failed run is a wrong answer, not the end of the trial
+            return Outcome(task.id, task.label, arm, False, False, False, time.monotonic() - t0, f"error: {e}")
         save_transcript(r, ctx)
         text, ok = r.answer, r.ok
         handed = any(c["function"]["name"] == "hand_to_claude"
