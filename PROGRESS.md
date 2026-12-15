@@ -33,6 +33,12 @@
 2. Long-job mode: researched; edge cases and plan in docs/long-jobs-and-limits.md (durable stage runner,
    GPU slot for chat, budgeted Claude, big-data sandbox profile with DuckDB, analysis correctness).
    Found and fixed: jobs > 1 h ran twice (stale requeue ignored the owning worker).
+3. Explore/exploit routing: deep read of Snell et al. 2024 (test-time compute) in
+   docs/research/snell-2024-test-time-compute.md, with a mapping to this stack (§10). Key facts: the
+   best strategy depends on model-specific difficulty; self-revision flips ~38 % of correct answers
+   (need selection across attempts); the paper never pays for difficulty estimation (open problem).
+   Measured: temperature-0 replies are byte-identical across 3 runs (one request at a time); not yet
+   tested with the other slot busy. Next: design from §10.5, with outcome labels logged first.
 
 ### Blocked on user
 - BIOS: only 8 of 16 cores online, SMT off (bare metal). Enable if intended (doubles data capacity).
