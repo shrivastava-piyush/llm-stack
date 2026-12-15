@@ -32,7 +32,7 @@ def run_step(task: str, workspace: Path, job_id: int | None, n: int) -> str:
         approvals.init(con)
 
         def approve(command: str, reason: str) -> str:
-            if os.environ.get("LLM_APPROVALS") == "deny":  # trials: never ask the owner
+            if job_id is None or os.environ.get("LLM_APPROVALS") == "deny":  # not an owner's job: never ask
                 return "denied"
             return approvals.wait(con, approvals.request(con, job_id, command, reason))
 

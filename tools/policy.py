@@ -4,7 +4,8 @@ Fixed rules, no model judgement. A command is auto-run only if it is one simple 
 or newlines: no chaining, pipes, redirects or substitutions) that matches a rule exactly:
 - "read": read-only inspection (processes, disk, GPU, our services, docker state)
 - "low":  reversible or regenerable changes (caches, unused docker data, restarting our own llm-* services)
-Everything else is "ask".
+Read-only pipelines are allowed: every part read-only or a text filter (find ... | sort | head), and
+`2>/dev/null` (hiding error messages) is ignored. Everything else is "ask".
 """
 from __future__ import annotations
 
@@ -13,6 +14,9 @@ import shlex
 from pathlib import Path
 
 UNSAFE_CHARS = set(";|&<>`$\\\n\r")
+FILTERS = {"head", "tail", "sort", "uniq", "wc", "grep", "cut", "tr", "column", "nl"}  # read stdin, print
+FIND_ACTIONS = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls")
+DEVNULL = "2>/dev/null"
 READ_ANY_ARGS = {"ps", "df", "du", "ls", "free", "uptime", "sensors", "lsblk", "date", "uname", "whoami", "id",
                  "nproc", "lscpu", "lsusb", "lspci"}
 SYSTEMCTL_READ = {"status", "is-active", "is-enabled", "is-failed", "list-units", "list-timers", "show", "cat"}
@@ -31,8 +35,27 @@ def _cache_path(arg: str) -> bool:
     return False
 
 
+def _filter(segment: str) -> bool:
+    """A pipeline stage that only reads stdin and prints (no files written)."""
+    if any(c in UNSAFE_CHARS for c in segment):
+        return False
+    try:
+        argv = shlex.split(segment)
+    except ValueError:
+        return False
+    if not argv or argv[0] not in FILTERS:
+        return False
+    return not (argv[0] == "sort" and any(a.startswith(("-o", "--output")) for a in argv[1:]))
+
+
 def classify(command: str) -> str:
     """'read', 'low' or 'ask'."""
+    command = command.replace(DEVNULL, " ")
+    if "|" in command and "||" not in command:
+        parts = command.split("|")
+        if len(parts) > 1 and classify(parts[0]) == "read" and all(_filter(p) for p in parts[1:]):
+            return "read"
+        return "ask"
     if any(c in UNSAFE_CHARS for c in command):
         return "ask"
     try:
@@ -44,6 +67,8 @@ def classify(command: str) -> str:
     cmd, args = argv[0], argv[1:]
     if cmd in READ_ANY_ARGS:
         return "read"
+    if cmd == "find":
+        return "ask" if any(a.startswith(FIND_ACTIONS) for a in args) else "read"
     if cmd == "nvidia-smi":
         return "read" if all(a == "-q" or a.startswith(("--query", "--format", "-i")) or a.isdigit()
                              for a in args) else "ask"

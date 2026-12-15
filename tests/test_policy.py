@@ -29,3 +29,19 @@ def test_low_risk(cmd):
 ])
 def test_everything_else_asks(cmd):
     assert classify(cmd) == "ask"
+
+
+@pytest.mark.parametrize("cmd", [
+    'find /home/pi -name "solution.py" 2>/dev/null', "find ~ -size +1G", "find ~ -name '*.log' | wc -l",
+    "ps aux --sort=-%mem | head -20", "du -sh ~/* 2>/dev/null | sort -h | tail -5", "ls -la ~/Downloads | grep pdf",
+])
+def test_read_only_find_and_pipelines(cmd):
+    assert classify(cmd) == "read"
+
+
+@pytest.mark.parametrize("cmd", [
+    "find ~ -name '*.tmp' -delete", "find ~ -exec rm {} +", "find ~ | xargs rm", "ps | sort -o ~/.bashrc",
+    "ls || rm x", "grep secret ~/llm-data/matrix/accounts.json", "find ~ 2>/dev/null > list.txt",
+])
+def test_unsafe_find_and_pipelines_ask(cmd):
+    assert classify(cmd) == "ask"

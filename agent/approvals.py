@@ -58,12 +58,13 @@ def _get(con: sqlite3.Connection, approval_id: int) -> Approval:
                                  (approval_id,)).fetchone())
 
 
-def request(con: sqlite3.Connection, job_id: int | None, command: str, reason: str,
-            now: float | None = None) -> int:
-    """Ask the owner; approved at once (and not announced) if they said "yes all" for this job."""
+def request(con: sqlite3.Connection, job_id: int, command: str, reason: str, now: float | None = None) -> int:
+    """Ask the owner about a command in one of their jobs; approved at once (not announced) after their
+    "yes all" for that job. Only jobs can ask: anything without a job id (tests, trials) is refused."""
+    if job_id is None:
+        raise ValueError("approval requests need the owner's job id")
     now = time.time() if now is None else now
-    granted = job_id is not None and con.execute("SELECT 1 FROM approval_grants WHERE job_id = ?",
-                                                 (job_id,)).fetchone() is not None
+    granted = con.execute("SELECT 1 FROM approval_grants WHERE job_id = ?", (job_id,)).fetchone() is not None
     cur = con.execute("INSERT INTO approvals (job_id, command, reason, created, status, announced, decided)"
                       " VALUES (?, ?, ?, ?, ?, ?, ?)",
                       (job_id, command, reason, now, "approved" if granted else "pending", int(granted),
@@ -108,7 +109,7 @@ def decide_oldest(con: sqlite3.Connection, approve: bool, rest_of_job: bool = Fa
     row = con.execute("SELECT id, job_id FROM approvals WHERE status = 'pending' ORDER BY id LIMIT 1").fetchone()
     if row is None:
         return None
-    if approve and rest_of_job and row[1] is not None:
+    if approve and rest_of_job:
         con.execute("INSERT OR IGNORE INTO approval_grants (job_id, created) VALUES (?, ?)", (row[1], time.time()))
         con.execute("UPDATE approvals SET status = 'approved', decided = ? WHERE status = 'pending' AND job_id = ?",
                     (time.time(), row[1]))

@@ -86,3 +86,10 @@ def test_yes_all_approves_the_rest_of_that_job_only(con):
     assert ap._get(con, other_job).status == "pending"
     ap.log_auto(con, 7, "df -h", "read")
     assert ap._get(con, later + 1).status == "auto" and ap.pending_unannounced(con)[0].id == other_job
+
+
+
+def test_requests_without_a_job_are_refused(con):
+    with pytest.raises(ValueError):
+        ap.request(con, None, "kill 1", "trial step")
+    assert not ap.has_pending(con)

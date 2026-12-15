@@ -26,9 +26,9 @@ def front_system(claude: bool = True) -> str:
         "or data question (never do arithmetic in your head), the file tools for files in your workspace, "
         "view_image for pictures and read_document for PDF, Word and Excel files, "
         "and gpu_status / system_status / top_processes for anything about this PC (GPU temperature, power, "
-        "memory, processes, services, models, jobs), disk_usage to see what fills the disk, and run_command to "
-        "act on the PC (clean up, restart a user service, ...): the owner approves each command in chat, so "
-        "propose exact, safe commands and explain why. "
+        "memory, processes, services, models, jobs), disk_usage to see what fills the disk, delete_path and "
+        "edit_host_file to remove or change the owner's files (reversible: they go to a trash), and run_command "
+        "for other actions on the PC. Ordinary actions run at once; risky ones wait for the owner's yes. "
         + (HANDOFF_RULE if claude else "")
         + "For simple conversation, just answer without tools. If you cannot do something, say so plainly.")
 
