@@ -157,6 +157,7 @@
   Next (routing checks without the owner): CPU checker reviews each answer after it is sent; daily routing
   report (routes, fallbacks, failures, latency, checker flags) and alerts only on anomalies; a fixed routing test
   set run on every rule change; Claude as a route in step 5 (usage guard).
+- 2026-12-14: fresh chat room (old one had heart emoji in its history); owner display name "owner".
 - 2026-12-14: Tuwunel: config passed via TUWUNEL_CONFIG so the image health check passes (was "unhealthy" with a
   working server); `new_user_displayname_suffix = ""` (the default added a heart emoji to account names).
 
@@ -195,6 +196,11 @@
   claude_takeover). The GPU's own hand_to_claude stays available. Later: add a CPU-checker flag as a trigger.
 - Restart llm-gpu-server to load the vision projector (CPU, --no-mmproj-offload); test view_image live.
 - Automatic trash purge (empty_trash) on a timer; "empty trash" chat command.
+- Chat bot robustness: (1) nio crashed on a Tuwunel sync response without 'events' (after leaving a room;
+  systemd restarted it in 15 s); (2) messages sent while the bot restarts are skipped (startup sync drops
+  history): process messages newer than the last handled one instead.
+- Travel: Element was blocked in India (MeitY, May 2023, Section 69A; challenged in court, current status
+  unverified). Backup client: a web client served from this PC over Tailscale (no app store needed).
 
 ### Blocked on user
 
