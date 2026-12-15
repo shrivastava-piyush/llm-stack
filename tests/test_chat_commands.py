@@ -101,3 +101,15 @@ def test_finished_reports_once_and_truncates(con):
     assert done[1].text == f"job {b} cancelled"
     c.mark_notified(con, a)
     assert [f.job_id for f in c.finished(con)] == [b]
+
+
+def test_yes_no_settle_pending_approvals_only(con):
+    from agent import approvals
+    assert h(con, "yes").quiet  # nothing pending: an ordinary chat message
+    approvals.request(con, 1, "rm -rf ~/.cache/pip", "frees space")
+    assert h(con, "ok").quiet   # "ok" never approves
+    assert h(con, "Yes.").text == "Approved, running: rm -rf ~/.cache/pip"
+    approvals.request(con, 1, "rm x", "r")
+    assert h(con, "no").text == "Denied, not running: rm x"
+    a = approvals.request(con, 1, "ls", "r")
+    assert c.approval_prompt(approvals._get(con, a)).startswith("The assistant wants to run this on the PC:\n\nls")

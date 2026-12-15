@@ -20,7 +20,7 @@ from pathlib import Path
 from nio import AsyncClient, InviteMemberEvent, LoginResponse, MatrixRoom, RoomCreateResponse, RoomMessageText
 from nio.api import RoomPreset, RoomVisibility
 
-from agent import audit, jobs
+from agent import approvals, audit, jobs
 from agent.backends import default_backends
 from agent.mcp_server import status as model_status
 from chat import commands
@@ -108,6 +108,11 @@ class Bot:
 
     async def report_finished(self) -> None:
         while True:
+            for a in approvals.pending_unannounced(self.con):
+                r = await self.client.room_send(self.state["room_id"], "m.room.message",
+                                                {"msgtype": "m.text", "body": commands.approval_prompt(a)})
+                if getattr(r, "event_id", None):
+                    approvals.mark_announced(self.con, a.id)
             for f in commands.finished(self.con):
                 content = (thread_reply if f.threaded else direct_reply)(f.event_id, f.text)
                 r = await self.client.room_send(f.room_id, "m.room.message", content)

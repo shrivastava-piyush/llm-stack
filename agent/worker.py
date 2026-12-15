@@ -17,21 +17,27 @@ from pathlib import Path
 import agent.backends as backends
 import agent.audit as audit
 import agent.jobs as jobs
+from agent import approvals
 from agent.loop import TOOL_SYSTEM, run_agent, save_transcript
 from tools.base import Context, Registry
 from tools.files import FILE_TOOLS
 from tools.sandbox import PYTHON_TOOL
+from tools.host import HOST_TOOLS
 from tools.system import SYSTEM_TOOLS
 
 
 def job_tools() -> Registry:
-    return Registry([*FILE_TOOLS, PYTHON_TOOL, *SYSTEM_TOOLS])
+    return Registry([*FILE_TOOLS, PYTHON_TOOL, *SYSTEM_TOOLS, *HOST_TOOLS])
 
 
 def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backend,
                  audit_con: sqlite3.Connection | None, workspaces: Path | None) -> None:
     """Tool loop in the job's workspace; the transcript is saved there either way."""
-    ctx = Context(jobs.workspace(job.id, workspaces))
+    def approve(command: str, reason: str) -> str:  # asks the owner in chat (the bot announces it)
+        approvals.init(con)
+        return approvals.wait(con, approvals.request(con, job.id, command, reason))
+
+    ctx = Context(jobs.workspace(job.id, workspaces), approve=approve)
     ctx.workspace.mkdir(parents=True, exist_ok=True)
     try:
         r = run_agent(backend, job.prompt, job_tools(), ctx, system=job.system or TOOL_SYSTEM,

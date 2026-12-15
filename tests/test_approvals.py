@@ -1,0 +1,64 @@
+import itertools
+import sqlite3
+
+import pytest
+
+from agent import approvals as ap
+from tools.base import Context, Registry
+from tools.host import HOST_TOOLS, human, parse_du
+
+
+@pytest.fixture
+def con():
+    c = sqlite3.connect(":memory:")
+    ap.init(c)
+    return c
+
+
+def test_request_announce_decide(con):
+    a = ap.request(con, 7, "rm -rf ~/.cache/pip", "frees 3 GiB")
+    b = ap.request(con, 8, "docker image prune -f", "old images")
+    assert [x.id for x in ap.pending_unannounced(con)] == [a, b]
+    ap.mark_announced(con, a)
+    assert [x.id for x in ap.pending_unannounced(con)] == [b]
+    assert ap.decide_oldest(con, True).command == "rm -rf ~/.cache/pip"   # oldest first
+    assert ap.decide_oldest(con, False).status == "denied"
+    assert ap.decide_oldest(con, True) is None and not ap.has_pending(con)
+
+
+def test_wait_returns_decision_or_expires(con):
+    a = ap.request(con, 1, "x", "y")
+    ticks = itertools.count(0, 1)
+    sleeps = []
+    def sleep(_):  # the owner answers during the second wait
+        sleeps.append(1)
+        if len(sleeps) == 2:
+            ap.decide_oldest(con, True)
+    assert ap.wait(con, a, timeout_s=100, clock=lambda: next(ticks), sleep=sleep) == "approved"
+    b = ap.request(con, 1, "x", "y")
+    assert ap.wait(con, b, timeout_s=3, clock=lambda: next(ticks), sleep=lambda _: None) == "expired"
+    assert not ap.has_pending(con)
+
+
+def test_run_command_only_after_approval(tmp_path):
+    reg = Registry(HOST_TOOLS)
+    target = tmp_path / "junk.txt"
+    target.write_text("x")
+    cmd = {"command": f"rm {target} && echo removed", "reason": "test"}
+    asked = []
+    deny = Context(tmp_path, approve=lambda c, r: asked.append((c, r)) or "denied")
+    assert reg.call("run_command", cmd, deny).startswith("not run: the owner's answer was 'denied'")
+    assert target.exists() and asked == [(cmd["command"], "test")]
+    assert reg.call("run_command", cmd, Context(tmp_path)) == "error: no owner available to approve commands here"
+    assert reg.call("run_command", cmd, Context(tmp_path, approve=lambda c, r: "approved")) == "exit 0\nremoved"
+    assert not target.exists()
+
+
+def test_disk_usage(tmp_path):
+    (tmp_path / "big").mkdir()
+    (tmp_path / "big" / "f").write_bytes(b"x" * 300_000)
+    (tmp_path / "small").mkdir()
+    out = Registry(HOST_TOOLS).call("disk_usage", {"path": str(tmp_path)}, Context(tmp_path)).splitlines()
+    assert out[0].endswith(str(tmp_path)) and out[1].endswith("/big")
+    assert parse_du("12\t/a\n900\t/b\nbad line\n", top=1) == [(900, "/b")]
+    assert (human(5), human(2048), human(3 * 2**20)) == ("5 KiB", "2.0 MiB", "3.0 GiB")

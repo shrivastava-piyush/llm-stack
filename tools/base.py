@@ -14,6 +14,9 @@ from typing import Callable, Iterable
 
 class Context:
     workspace: Path  # the job's folder; file tools stay inside it
+    # asks the owner to approve a command that changes the PC: (command, reason) -> final status
+    # ('approved', 'denied', 'expired'); None where nobody can approve (tests, trials)
+    approve: Callable[[str, str], str] | None = None
 
 
 class ToolError(Exception):

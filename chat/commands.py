@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from agent import jobs
+from agent import approvals, jobs
 from agent.front import FRONT_SYSTEM, route
 
 HELP = """Just type: the assistant picks the right model and tools itself.
@@ -52,8 +52,12 @@ class Outgoing:
     quiet: bool = False          # nothing to send now (chat: the answer comes when the job ends)
 
 
+YES, NO = {"yes", "y", "approve"}, {"no", "n", "deny"}  # not "ok": the owner says it in passing
+
+
 def init(con: sqlite3.Connection) -> None:
     jobs.init(con)
+    approvals.init(con)
     con.execute(SCHEMA)
     have = {row[1] for row in con.execute("PRAGMA table_info(chat_jobs)")}
     for col, decl in COLUMNS.items():
@@ -96,6 +100,9 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
             return Outgoing("usage: cancel <job id>")
         return Outgoing(f"job {arg[0]} cancelled" if jobs.cancel(con, int(arg[0]))
                         else f"job {arg[0]}: nothing to cancel")
+    if msg.lower().rstrip(".!") in YES | NO and approvals.has_pending(con):
+        a = approvals.decide_oldest(con, msg.lower().rstrip(".!") in YES)
+        return Outgoing(f"{'Approved, running' if a.status == 'approved' else 'Denied, not running'}: {a.command}")
     if word in NOT_YET:
         return Outgoing(f"'{word}' is planned but not built yet")
     limit, window = CHAT_RATE_LIMIT
@@ -108,6 +115,11 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
                 " VALUES (?,?,?,?,0,?,?,?)", (job_id, room_id, event_id, now, msg, r.agent, r.reason))
     con.commit()
     return Outgoing("", job_id, quiet=True)
+
+
+def approval_prompt(a: approvals.Approval) -> str:
+    return (f"The assistant wants to run this on the PC:\n\n{a.command}\n\nWhy: {a.reason}\n\n"
+            f"Reply yes or no (expires in {approvals.WAIT_S / 60:.0f} min).")
 
 
 def job_list(con: sqlite3.Connection, n: int = 10) -> str:
