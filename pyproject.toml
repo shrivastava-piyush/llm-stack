@@ -3,7 +3,7 @@ name = "llm-stack"
 version = "0.0.1"
 description = "Layered local LLM system: simulations (Layer A) first"
 requires-python = ">=3.11"
-dependencies = ["mcp>=2.3", "matrix-nio[e2e]>=0.25"]  # e2e: build python-olm with CMAKE_POLICY_VERSION_MINIMUM=3.5  # agent/ MCP server, chat/ bot; sim/ is stdlib only
+dependencies = ["mcp>=2.3", "matrix-nio[e2e]>=0.25", "markdown>=3.7"]  # e2e: build python-olm with CMAKE_POLICY_VERSION_MINIMUM=3.5  # agent/ MCP server, chat/ bot; sim/ is stdlib only
 
 [project.optional-dependencies]
 dev = ["pytest"]

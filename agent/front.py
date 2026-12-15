@@ -18,6 +18,14 @@ HANDOFF_RULE = ("If a task needs real planning or judgement (multi-step projects
                 "reviews, ambiguous requests), call hand_to_claude first instead of attempting it. ")
 
 
+STYLE = ("Reply style (the chat renders Markdown): start with the answer in one bold line, with a fitting "
+         "emoji. For anything longer, use a few short sections with an emoji and a bold label (e.g. "
+         "'📉 **What happened**', '🔍 **Why**', '👉 **What to watch**'), short bullet points, key numbers in "
+         "bold, and a small table when comparing things. End with sources as Markdown links when you used the "
+         "web. Friendly and lively, but no filler, at most 4-5 emojis, and keep it brief: this is a phone. "
+         "Small talk gets a short plain reply.")
+
+
 def front_system(claude: bool = True) -> str:
     """The front agent's instructions; without the hand-off rule when Claude is not offered."""
     return (
@@ -34,7 +42,8 @@ def front_system(claude: bool = True) -> str:
         "outside your knowledge: prices, markets, news, events, documentation. Never reply that you have no "
         "access to real-time data or the internet: look it up and give the actual answer with sources. "
         + (HANDOFF_RULE if claude else "")
-        + "For simple conversation, just answer without tools. If you cannot do something, say so plainly.")
+        + "For simple conversation, just answer without tools. If you cannot do something, say so plainly. "
+        + STYLE)
 
 
 FRONT_SYSTEM = front_system()

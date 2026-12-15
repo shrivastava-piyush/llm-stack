@@ -28,6 +28,7 @@ from agent import approvals, audit, jobs
 from agent.backends import default_backends
 from agent.mcp_server import status as model_status
 from chat import commands, memory
+from chat.formatting import rich
 
 HOMESERVER = os.environ.get("LLM_MATRIX_URL", "http://127.0.0.1:8008")
 DIR = Path.home() / "llm-data/matrix"
@@ -54,12 +55,27 @@ def safe_name(name: str) -> str:
     return "".join(c if c.isalnum() or c in "._- " else "_" for c in name)[:120]
 
 
+def status_markdown(model_text: str, counts: dict[str, int]) -> str:
+    """The status reply as a short formatted card."""
+    icon = {"ok": "✅", "down": "🔴", "loading": "⏳"}
+    lines = []
+    for line in model_text.splitlines():
+        name, _, rest = line.partition(": ")
+        state = rest.split(" ", 1)[0]
+        if name in ("gpu", "cpu"):
+            lines.append(f"- **{name.upper()} model:** {icon.get(state, '⚠️')} {state}")
+        elif line.strip():
+            lines.append(f"- {line.strip()}")
+    jobs_line = ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"
+    return "🖥️ **Status**\n\n" + "\n".join(lines) + f"\n- **Jobs:** {jobs_line}"
+
+
 def direct_reply(event_id: str, text: str) -> dict:
-    return {"msgtype": "m.text", "body": text, "m.relates_to": {"m.in_reply_to": {"event_id": event_id}}}
+    return {**rich(text), "m.relates_to": {"m.in_reply_to": {"event_id": event_id}}}
 
 
 def thread_reply(root_event_id: str, text: str) -> dict:
-    return {"msgtype": "m.text", "body": text,
+    return {**rich(text),
             "m.relates_to": {"rel_type": "m.thread", "event_id": root_event_id, "is_falling_back": True,
                              "m.in_reply_to": {"event_id": root_event_id}}}
 
@@ -116,7 +132,7 @@ class Bot:
         with closing(audit.connect()) as acon:
             text = model_status(default_backends(), acon)
         c = jobs.counts(self.con)
-        return text + "\njobs: " + (", ".join(f"{k} {v}" for k, v in sorted(c.items())) or "none")
+        return status_markdown(text, c)
 
     async def new_chat(self, name: str, event: RoomMessageText, room: MatrixRoom) -> None:
         r = await self.client.room_create(visibility=RoomVisibility.private, is_direct=True, invite=[self.owner],
@@ -189,7 +205,7 @@ class Bot:
             for a in approvals.pending_unannounced(self.con):
                 room = commands.job_room(self.con, a.job_id) or self.state["room_id"]
                 r = await self.send(room, "m.room.message",
-                                                {"msgtype": "m.text", "body": commands.approval_prompt(a)})
+                                                rich(commands.approval_prompt(a)))
                 if getattr(r, "event_id", None):
                     approvals.mark_announced(self.con, a.id)
             for f in commands.finished(self.con):

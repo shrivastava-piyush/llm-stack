@@ -164,6 +164,10 @@
   real-time data" answers count as failures -> Claude takeover. Live check: "why is CCL dropping today?"
   answered in 7 s from search + 2 news pages (reasons not independently verified).
   Yahoo chart API returned 429 from this IP; stooq needs JavaScript; Nasdaq API works.
+- 2026-12-15: chat formatting: replies sent as Markdown -> HTML (chat/formatting.py; raw HTML escaped), reply
+  style in the front prompt (bold one-line answer, emoji section labels, bullets, sources), approval and
+  status messages as cards. Live: style followed. Open: "why did X move" reasons differed between two runs
+  and sources were named without links -> require linked sources and claims taken from fetched pages.
 - 2026-12-15: safe downloads only (csv/tsv/json/txt/md/xml/html/pdf/xlsx/docx/png/jpg/gif/webp, checked by
   content; no programs, scripts, archives, macros; saved non-executable). Safe links only: every URL and
   redirect checked locally against URLhaus, malware-filter phishing, Phishing Army and OpenPhish (~157K

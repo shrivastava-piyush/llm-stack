@@ -155,9 +155,10 @@ def pending_files(con: sqlite3.Connection, room_id: str, now: float) -> list[tup
 
 
 def approval_prompt(a: approvals.Approval) -> str:
-    return (f"The assistant wants to run this on the PC:\n\n{a.command}\n\nWhy: {a.reason}\n\n"
-            f"Reply yes, no, or \"yes all\" to allow the rest of this task (expires in "
-            f"{approvals.WAIT_S / 60:.0f} min).")
+    fence = "````" if "```" in a.command else "```"
+    return (f"🔐 **Approval needed**\n\nThe assistant wants to run this on the PC:\n\n{fence}\n{a.command}\n{fence}\n\n"
+            f"**Why:** {a.reason}\n\nReply **yes** · **no** · **yes all** (allow the rest of this task). "
+            f"Expires in {approvals.WAIT_S / 60:.0f} min.")
 
 
 def job_list(con: sqlite3.Connection, n: int = 10) -> str:

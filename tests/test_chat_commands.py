@@ -112,7 +112,8 @@ def test_yes_no_settle_pending_approvals_only(con):
     approvals.request(con, 1, "rm x", "r")
     assert h(con, "no").text == "Denied, not running: rm x"
     a = approvals.request(con, 1, "ls", "r")
-    assert c.approval_prompt(approvals._get(con, a)).startswith("The assistant wants to run this on the PC:\n\nls")
+    p = c.approval_prompt(approvals._get(con, a))
+    assert p.startswith("🔐 **Approval needed**") and "```\nls\n```" in p and "**yes all**" in p
 
 
 def test_files_go_with_the_next_message(con, tmp_path, monkeypatch):
