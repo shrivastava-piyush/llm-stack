@@ -160,6 +160,13 @@
 - 2026-12-14: Tuwunel: config passed via TUWUNEL_CONFIG so the image health check passes (was "unhealthy" with a
   working server); `new_user_displayname_suffix = ""` (the default added a heart emoji to account names).
 
+- 2026-12-14: owner decision: the agent must reach this PC, not only its sandbox ("clear disk space and stuff").
+  Done: read-only `gpu_status`, `system_status`, `disk_usage` run freely; `run_command` runs any bash command as
+  the owner's user (no sudo) only after the owner replies "yes" to the exact command in chat
+  (`agent/approvals.py`; expires after 10 min; "ok" never approves). This replaces plan §4's "never alone:
+  deleting outside its job folder" with "only with the owner's yes". Live: GPU temperature and the biggest home
+  folders answered from chat in 6 s each.
+
 ### Blocked on user
 
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).
