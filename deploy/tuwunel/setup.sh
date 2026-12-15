@@ -17,6 +17,6 @@ sed "s/@SERVER_NAME@/$(cat "$host_file")/" "$here/tuwunel.example.toml" > "$DATA
 
 docker rm -f tuwunel >/dev/null 2>&1 || true
 docker run -d --name tuwunel --restart unless-stopped --user "$(id -u):$(id -g)" \
-  -p 127.0.0.1:8008:8008 -v "$DATA:/data" "$IMAGE" -c /data/tuwunel.toml >/dev/null
+  -e TUWUNEL_CONFIG=/data/tuwunel.toml -p 127.0.0.1:8008:8008 -v "$DATA:/data" "$IMAGE" >/dev/null  # env, so the image health check finds the config too
 for _ in $(seq 30); do curl -sf http://127.0.0.1:8008/_matrix/client/versions >/dev/null && break; sleep 1; done
 curl -sf http://127.0.0.1:8008/_matrix/client/versions >/dev/null && echo "tuwunel up (registration $reg)" || { docker logs --tail 30 tuwunel; exit 1; }

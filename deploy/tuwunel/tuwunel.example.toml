@@ -4,6 +4,7 @@
 [global]
 server_name = "@SERVER_NAME@"   # this PC's MagicDNS name, e.g. pc.example-tailnet.ts.net (cannot change later)
 database_path = "/data/db"
+new_user_displayname_suffix = ""   # default adds a heart emoji to every new account name
 
 [global.http.listen]
 address = ["0.0.0.0"]           # inside the container; the host only publishes 127.0.0.1
