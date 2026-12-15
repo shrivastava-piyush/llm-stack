@@ -18,9 +18,21 @@ import agent.backends as backends
 import agent.audit as audit
 import agent.jobs as jobs
 from agent import approvals
-from agent.loop import TOOL_SYSTEM, run_agent, save_transcript
+from agent.loop import BAD_CALL, TOOL_SYSTEM, AgentResult, run_agent, save_transcript
+from tools import escalate
+from tools.base import FinalAnswer
 from tools.base import Context
 from tools.registry import job_tools
+
+
+def claude_takeover(failed: AgentResult, ctx: Context) -> AgentResult:
+    """Hand a failed local run to Claude (usage guard applies); keep the failure if Claude is unavailable."""
+    try:
+        note = escalate.hand_to_claude({"reason": f"the local agent failed: {failed.answer[:200]}"}, ctx)
+    except FinalAnswer as f:
+        return AgentResult(True, f.text.strip(), failed.steps, failed.tool_calls + 1, failed.messages)
+    logging.warning(f"Claude takeover not possible: {note[:200]}")
+    return failed
 
 
 def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backend,
@@ -41,9 +53,14 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
         r = run_agent(backend, job.prompt, job_tools(), ctx, system=job.system or TOOL_SYSTEM,
                       max_tokens=max(job.max_tokens, 4096), audit_con=audit_con, caller=f"job:{job.id}")
     except backends.BackendError as e:
-        jobs.fail(con, job.id, str(e), retry=True)
-        logging.warning(f"Job {job.id} failed: {e}")
-        return
+        if BAD_CALL not in str(e):  # model down: retry the job later
+            jobs.fail(con, job.id, str(e), retry=True)
+            logging.warning(f"Job {job.id} failed: {e}")
+            return
+        r = AgentResult(False, f"repeated malformed tool calls ({e})"[:300], 0, 0, [])
+    if not r.ok:  # routing rule (owner decision): the local agent failed -> Claude takes the task over
+        save_transcript(r, ctx, name="transcript-local.json")
+        r = claude_takeover(r, ctx)
     save_transcript(r, ctx)
     if r.ok:
         jobs.finish(con, job.id, r.answer)

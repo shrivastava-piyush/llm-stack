@@ -101,7 +101,9 @@ def test_tool_job_runs_in_its_workspace(backend, tmp_path):
     assert FakeLlama.seen[0]["tools"] and acon.execute("SELECT count(*) FROM model_calls").fetchone() == (2,)
 
 
-def test_tool_job_without_answer_fails_without_retry(backend, tmp_path):
+def test_tool_job_without_answer_fails_without_retry(backend, tmp_path, monkeypatch):
+    from tools import escalate
+    monkeypatch.setattr(escalate, "hand_to_claude", lambda a, c: "Claude is not available (test)")
     con = queue(tmp_path)
     jid = jobs.submit(con, "gpu", "loop", tools=True)
     FakeLlama.reply = tool_turn("list_files", "{}")
@@ -118,3 +120,21 @@ def test_init_migrates_old_database(tmp_path):
     jobs.init(con)
     assert jobs.get(con, 1).tools is False
     assert jobs.get(con, jobs.submit(con, "cpu", "x", tools=True)).tools is True
+
+
+def test_failed_local_run_is_taken_over_by_claude(backend, tmp_path, monkeypatch):
+    from tools import escalate
+    from tools.base import FinalAnswer
+    con = queue(tmp_path)
+    jid = jobs.submit(con, "gpu", "hard", tools=True)
+    FakeLlama.reply = tool_turn("list_files", "{}")  # never answers -> step limit
+    def claude(args, ctx):
+        assert "no final answer" in args["reason"]
+        raise FinalAnswer("Claude's answer")
+    monkeypatch.setattr(escalate, "hand_to_claude", claude)
+    run_once(con, backend, None, workspaces=tmp_path / "ws")
+    assert (jobs.get(con, jid).status, jobs.get(con, jid).result) == ("done", "Claude's answer")
+    monkeypatch.setattr(escalate, "hand_to_claude", lambda a, c: "Claude is not available (cap)")
+    jid2 = jobs.submit(con, "gpu", "hard", tools=True)
+    run_once(con, backend, None, workspaces=tmp_path / "ws")
+    assert jobs.get(con, jid2).status == "failed"

@@ -190,9 +190,9 @@
   e2e approval check `trials/e2e_approvals.py` (3/3 PASS, 0 live requests).
 
 ### Open questions
-- Routing decision (next session): finish the complex tier (c-bugfix all arms, c-meeting re-run, ~5-10 Claude
-  calls), then choose between Claude first / GPU first with evidence-based hand-off (tool failures, step limit,
-  CPU checker flag, multi-step file tasks) / GPU only + "use Claude". GPU self-assessment is ruled out.
+- DECIDED (owner, 2026-12-14): GPU first; when the local run fails (step limit, empty reply, repeated
+  malformed tool calls) Claude takes the task over automatically (usage guard applies; agent/worker.py
+  claude_takeover). The GPU's own hand_to_claude stays available. Later: add a CPU-checker flag as a trigger.
 - Restart llm-gpu-server to load the vision projector (CPU, --no-mmproj-offload); test view_image live.
 - Automatic trash purge (empty_trash) on a timer; "empty trash" chat command.
 
