@@ -1,9 +1,16 @@
 import pytest
 
-from tools import web
+from tools import blocklist, web
 from tools.base import Context, ToolError
 from tools.host import run_command
 from tools.hostfiles import delete_path
+
+
+@pytest.fixture(autouse=True)
+def lists(monkeypatch):
+    """A small fake blocklist; tests never download the real ones."""
+    monkeypatch.setattr(blocklist, "refresh", lambda now=None: 0)
+    monkeypatch.setattr(blocklist, "load", lambda: {"evil.example": "phishing-army", "bad.test": "urlhaus-malware"})
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "192.168.1.1", "10.0.0.5", "100.100.100.100",
@@ -34,7 +41,7 @@ def test_redirect_to_local_address_is_refused(monkeypatch):
             class R:
                 status = 302
                 def getheader(self, k, d=None):
-                    return "http://127.0.0.1/secret" if k == "Location" else d
+                    return "http://router.home/secret" if k == "Location" else d
             return R()
 
         def close(self):
@@ -87,3 +94,77 @@ def test_after_web_content_changes_need_the_owner(tmp_path, monkeypatch):
     assert f.exists() and len(asked) == 2
     assert run_command({"command": "uptime"}, ctx).startswith("exit 0")  # reading stays automatic
     assert len(asked) == 2
+
+
+def office(ext, extra=()):
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("[Content_Types].xml", "<x/>")
+        z.writestr(("xl/" if ext == ".xlsx" else "word/") + "doc.xml", "<x/>")
+        for n in extra:
+            z.writestr(n, b"x")
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("name,body", [
+    ("a.csv", b"a,b\n1,2\n"), ("a.json", b'{"x": 1}'), ("a.pdf", b"%PDF-1.7 ..."),
+    ("a.png", b"\x89PNG\r\n\x1a\n...."), ("a.xlsx", office(".xlsx")), ("a.docx", office(".docx"))])
+def test_safe_downloads_pass(name, body):
+    assert web.unsafe_reason(name, body) is None
+
+
+@pytest.mark.parametrize("name,body,why", [
+    ("tool.exe", b"MZ...", "not allowed"), ("run.sh", b"#!/bin/sh", "not allowed"), ("a.zip", b"PK..", "not allowed"),
+    ("a.xls", b"\xd0\xcf\x11\xe0", "not allowed"), ("data.csv", b"\x7fELF\x00\x00", "binary"),
+    ("notes.txt", b"#!/bin/bash\nrm -rf ~", "script"), ("report.pdf", b"MZ\x90\x00", "not a real .pdf"),
+    ("photo.jpg", b"<html>", "not a real .jpg"), ("book.xlsx", office(".xlsx", ["xl/vbaProject.bin"]), "macros"),
+    ("book.xlsx", office(".docx"), "not a real .xlsx")])
+def test_unsafe_downloads_are_refused(name, body, why):
+    assert why in web.unsafe_reason(name, body)
+
+
+def test_refused_download_is_not_written(tmp_path, monkeypatch):
+    monkeypatch.setattr(web, "get", lambda url, **k: (url, "application/octet-stream", b"\x7fELF\x00"))
+    with pytest.raises(ToolError, match="not saved"):
+        web.download_url({"url": "https://example.com/x", "save_as": "x.csv"}, Context(tmp_path))
+    assert not (tmp_path / "x.csv").exists()
+
+
+def test_saved_file_is_not_executable(tmp_path, monkeypatch):
+    monkeypatch.setattr(web, "get", lambda url, **k: (url, "text/csv", b"a\n1\n"))
+    web.download_url({"url": "https://example.com/x.csv", "save_as": "x.csv"}, Context(tmp_path))
+    assert (tmp_path / "x.csv").stat().st_mode & 0o111 == 0
+
+
+@pytest.mark.parametrize("url,why", [
+    ("https://evil.example/login", "phishing-army"), ("https://a.b.evil.example/x", "phishing-army"),
+    ("http://bad.test/payload.exe", "urlhaus-malware"), ("http://93.184.216.34/", "raw IP"),
+    ("https://example.com:8443/", "unusual ports")])
+def test_unsafe_links_are_not_opened(url, why):
+    with pytest.raises(ToolError, match=why):
+        blocklist.check(url)
+
+
+def test_safe_links_pass():
+    blocklist.check("https://notevil.example/")  # a different domain, not a parent match
+    blocklist.check("https://www.nasdaq.com/market-activity")
+
+
+def test_unsafe_link_is_refused_before_connecting(monkeypatch):
+    monkeypatch.setattr(web, "public_ips", lambda h, p: pytest.fail("must not resolve or connect"))
+    with pytest.raises(ToolError, match="phishing"):
+        web.get("https://evil.example/")
+
+
+def test_no_lists_means_no_links(monkeypatch):
+    monkeypatch.setattr(blocklist, "load", lambda: {})
+    with pytest.raises(ToolError, match="not available"):
+        blocklist.check("https://example.com/")
+
+
+def test_list_formats_parse():
+    assert blocklist.parse("# c\n0.0.0.0 a.evil\n0.0.0.0 localhost\n", "hosts") == {"a.evil"}
+    assert blocklist.parse("b.evil\n\n", "domains") == {"b.evil"}
+    assert blocklist.parse("https://c.evil/path?x=1\n", "urls") == {"c.evil"}

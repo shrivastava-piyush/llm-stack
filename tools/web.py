@@ -6,6 +6,11 @@ Safety rules (deterministic):
   connection goes to the address that was checked (no DNS rebinding), so this PC, the home network
   and the tailnet are unreachable.
 - Size and time limits; HTML is reduced to readable text.
+- Safe links: every URL (each redirect too) is checked against malware/phishing blocklists kept on this PC;
+  raw-IP links and unusual ports are refused (tools/blocklist.py).
+- Downloads: only data and document files (CSV, JSON, text, PDF, Excel/Word without macros, images),
+  checked by their actual content, not just the name; programs, scripts, archives and macro files are
+  refused. Saved without execute permission, and only ever opened inside the sandbox or by the vision model.
 - Taint: after a job reads anything from the web, actions that change this PC need the owner's approval
   for the rest of that job (tools/host.py, tools/hostfiles.py check ctx.flags), so a web page cannot
   steer the agent into changing the PC.
@@ -14,6 +19,8 @@ from __future__ import annotations
 
 import gzip
 import html
+import io
+import zipfile
 import http.client
 import ipaddress
 import json
@@ -22,7 +29,9 @@ import socket
 import ssl
 import urllib.parse
 from html.parser import HTMLParser
+from pathlib import Path
 
+from tools import blocklist
 from tools.base import Context, Tool, ToolError
 from tools.files import resolve
 
@@ -70,15 +79,19 @@ class _PinnedHTTP(http.client.HTTPConnection):
         self.sock = socket.create_connection((self._ip, self.port), self.timeout)
 
 
-def get(url: str, accept: str = "*/*", limit: int = MAX_BYTES, truncate: bool = True) -> tuple[str, str, bytes]:
+def get(url: str, accept: str = "*/*", limit: int = MAX_BYTES, truncate: bool = True,
+        check: bool = True) -> tuple[str, str, bytes]:
     """GET a public URL, following redirects safely. Returns (final url, content type, body); a body over
-    `limit` is cut (pages) or refused (downloads, truncate=False)."""
+    `limit` is cut (pages) or refused (downloads, truncate=False). Every hop is checked against the safe-link
+    rules (tools/blocklist.py) unless check=False (only for downloading those lists themselves)."""
     for _ in range(MAX_REDIRECTS + 1):
         u = urllib.parse.urlsplit(url)
         if u.scheme not in ("http", "https") or not u.hostname:
             raise ToolError(f"only http(s) URLs are allowed: {url[:200]}")
         if u.username or u.password:
             raise ToolError("URLs with credentials are not allowed")
+        if check:
+            blocklist.check(url)
         port = u.port or (443 if u.scheme == "https" else 80)
         ip = public_ips(u.hostname, port)[0]
         conn = (_PinnedHTTPS if u.scheme == "https" else _PinnedHTTP)(u.hostname, ip, port)
@@ -207,6 +220,47 @@ def web_search(args: dict, ctx: Context) -> str:
     return "\n\n".join(f"{i}. {t}\n{u}\n{s}" for i, (t, u, s) in enumerate(results, 1))
 
 
+TEXT_TYPES = {".csv", ".tsv", ".json", ".txt", ".md", ".xml", ".html", ".htm"}
+SAFE_TYPES = TEXT_TYPES | {".pdf", ".xlsx", ".docx", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
+MAGIC = {".pdf": (b"%PDF-",), ".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8\xff",),
+         ".jpeg": (b"\xff\xd8\xff",), ".gif": (b"GIF87a", b"GIF89a"), ".webp": (b"RIFF",)}
+OFFICE = {".xlsx": "xl/", ".docx": "word/"}
+
+
+def unsafe_reason(name: str, body: bytes) -> str | None:
+    """Why a downloaded file must not be saved, or None if it is a safe data/document file."""
+    ext = Path(name).suffix.lower()
+    if ext not in SAFE_TYPES:
+        return f"'{ext or 'no extension'}' files are not allowed; allowed: {', '.join(sorted(SAFE_TYPES))}"
+    if ext in TEXT_TYPES:
+        if b"\x00" in body[:65536]:
+            return "the content is binary, not text"
+        try:
+            body.decode("utf-8")
+        except UnicodeDecodeError:
+            try:
+                body.decode("latin-1")
+            except UnicodeDecodeError:
+                return "the content is not text"
+        if body.lstrip()[:2] == b"#!":
+            return "the content is a script"
+        return None
+    if ext in MAGIC:
+        if not body.startswith(MAGIC[ext]) or (ext == ".webp" and body[8:12] != b"WEBP"):
+            return f"the content is not a real {ext} file"
+        return None
+    try:  # .xlsx / .docx: a zip with the right parts and no macros
+        with zipfile.ZipFile(io.BytesIO(body)) as z:
+            names = z.namelist()
+    except zipfile.BadZipFile:
+        return f"the content is not a real {ext} file"
+    if "[Content_Types].xml" not in names or not any(n.startswith(OFFICE[ext]) for n in names):
+        return f"the content is not a real {ext} file"
+    if any(n.lower().endswith((".bin", ".exe", ".dll", ".js", ".vbs", ".ps1", ".sh")) for n in names):
+        return "the file contains macros or embedded programs"
+    return None
+
+
 def download_url(args: dict, ctx: Context) -> str:
     url, name = args.get("url"), args.get("save_as")
     if not isinstance(url, str) or not url.strip():
@@ -216,8 +270,11 @@ def download_url(args: dict, ctx: Context) -> str:
     dest = resolve(ctx, name)
     ctx.flags.add(WEB)
     final, ctype, body = get(url.strip(), limit=MAX_DOWNLOAD_BYTES, truncate=False)
+    if (why := unsafe_reason(name, body)) is not None:
+        raise ToolError(f"not saved: {why}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(body)
+    dest.chmod(0o644)  # never executable
     return f"saved {final} to {name} ({len(body) / 2**10:.0f} KiB, {ctype or 'unknown type'})"
 
 
@@ -235,8 +292,9 @@ WEB_TOOLS = [
          {"type": "object", "properties": {"url": {"type": "string"},
                                            "start": {"type": "integer", "description": "character offset"}},
           "required": ["url"]}, fetch_url),
-    Tool("download_url", "Download a public file (CSV, Excel, PDF, JSON, ...) into the workspace, to analyse "
-         "it with the python tool or read_document.",
+    Tool("download_url", "Download a public data or document file into the workspace, to analyse it with the "
+         "python tool or read_document. Only safe types: csv, tsv, json, txt, md, xml, html, pdf, xlsx, docx, "
+         "png, jpg, gif, webp (checked by content; programs, scripts, archives and macro files are refused).",
          {"type": "object", "properties": {"url": {"type": "string"},
                                            "save_as": {"type": "string", "description": "workspace file name"}},
           "required": ["url", "save_as"]}, download_url),
