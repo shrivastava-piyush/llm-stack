@@ -162,6 +162,9 @@
   (~/llm-data/matrix/crypto), decrypts text and files, replies visibly when it cannot decrypt.
   trials/e2e_chat.py now creates an encrypted chat and sends encrypted, like Element (failed on the old bot,
   passes now). Not yet verified from the owner's real Element client.
+  Mistake: the e2e logged in AS THE OWNER, adding an unverified device; Element X then refused to send
+  ("you have not verified one or more of your devices"). Device deleted. Rule: tests never use the owner's
+  account. Open: create a tester account and let the bot answer it (status only) so e2e_chat can run again.
 - 2026-12-14: multiple chats = projects (owner decision). Each chat: own history, running notes (CPU model
   folds turns older than the last 8 into a summary, chat/memory.py), own folder (~/llm-data/rooms/<hash>),
   own approvals ("yes" only answers that chat's requests). No session is kept alive: every message is a

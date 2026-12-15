@@ -1,7 +1,8 @@
 """End-to-end check of the live chat bot, the way the owner uses it (Element), without the owner.
 
-Element creates chats with end-to-end encryption, so this check does the same: as the owner (a saved test
-device, ~/llm-data/matrix/owner-test-session.json + its own key store) it creates an ENCRYPTED chat,
+Element creates chats with end-to-end encryption, so this check does the same: as a separate TESTER account
+(never the owner's: an extra unverified device on the owner's account makes Element X refuse to send;
+learned 2026-12-14) with a saved session (~/llm-data/matrix/tester-session.json) it creates an ENCRYPTED chat,
 invites the bot, sends an encrypted 'status' (no model call) and requires a decrypted reply from the bot.
 The chat is removed for both accounts afterwards.
 Run: .venv/bin/python -m trials.e2e_chat
@@ -38,10 +39,13 @@ async def until(client: AsyncClient, check, seconds: float) -> float | None:
 
 
 async def run() -> list[tuple[str, bool, str]]:
-    s = json.loads((DIR / "owner-test-session.json").read_text())
+    session = DIR / "tester-session.json"
+    if not session.exists():
+        sys.exit("needs a tester account session (tester-session.json); the owner's account must never be used")
+    s = json.loads(session.read_text())
     bot = json.loads((DIR / "session.json").read_text())
     bot_id = bot["user_id"]
-    store = DIR / "owner-test-crypto"
+    store = DIR / "tester-crypto"
     store.mkdir(mode=0o700, exist_ok=True)
     client = AsyncClient(HOMESERVER, s["user_id"], store_path=str(store),
                          config=AsyncClientConfig(encryption_enabled=True, store_sync_tokens=True))
