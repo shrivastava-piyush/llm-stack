@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from agent import approvals, jobs
+from agent import verify
 from agent.front import FRONT_SYSTEM, route
 from chat import memory
 
@@ -138,7 +139,7 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     con.executemany("UPDATE chat_files SET job_id = ? WHERE id = ?", [(job_id, i) for i, _ in files])
     con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text, route, route_reason)"
                 " VALUES (?,?,?,?,0,?,?,?)", (job_id, room_id, event_id, now, msg, "claude" if senior else r.agent,
-                                              "owner not satisfied" if senior else r.reason))
+                                              "analysis or pushback" if senior else r.reason))
     con.commit()
     return Outgoing("", job_id, quiet=True)
 
@@ -146,16 +147,22 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
 RETRY = re.compile(r"\b(?:try again|retry|redo|dig deeper|go deeper|look (?:again|deeper)|check again|"
                    r"double[- ]check|are you sure|(?:that'?s|that is|this is|it'?s|you'?re|you are) (?:wrong|not right|"
                    r"incorrect|not correct|not true)|wrong answer|incorrect|not correct|makes no sense|"
-                   r"doesn'?t make sense|not what i asked)\b", re.I)
+                   r"doesn'?t make sense|not what i asked|(?:is|how is) (?:this|that|it) real|not (?:a )?real|"
+                   r"real (?:back ?test|backtest|bad test|analysis|data|work)|actual (?:analysis|data|work|back ?test)|"
+                   r"don'?t just|why (?:are|did) you just|made (?:it|that|this) up)\b", re.I)
+ANALYSIS = verify.ANALYSIS  # analysis work goes to Claude to plan and check (agent/verify.py)
 ADMITTED = re.compile(r"\b(?:you'?re right|you are right|i apologi[sz]e|my mistake|i was wrong|sorry for the confusion)",
                       re.I)
 
 
 def wants_senior(con: sqlite3.Connection, room_id: str, msg: str) -> bool:
-    """Routing rule (owner decision): when the owner pushes back on an answer in this chat (retry, dig deeper,
-    'that's wrong'), or the last answer admitted a mistake, the message goes to Claude."""
+    """Routing rule (owner decisions): analysis work (backtests, strategies, forecasts, code), pushback on an
+    answer in this chat (retry, dig deeper, 'that's wrong', 'is this real'), or a last answer that admitted a
+    mistake -> the message goes to Claude (which plans, checks and hands hands-on steps to the local agent)."""
     last = con.execute("SELECT j.result FROM chat_jobs c JOIN jobs j ON j.id = c.job_id WHERE c.room_id = ? "
                        "AND j.status = 'done' ORDER BY c.job_id DESC LIMIT 1", (room_id,)).fetchone()
+    if ANALYSIS.search(msg):
+        return True
     if last is None:
         return False
     return bool(RETRY.search(msg)) or bool(ADMITTED.search((last[0] or "")[:300]))

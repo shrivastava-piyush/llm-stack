@@ -171,7 +171,7 @@ def test_pushback_goes_to_claude(con):
     out = h(con, "Try to dig deeper")
     assert jobs.get(con, out.job_id).senior
     assert con.execute("SELECT route, route_reason FROM chat_jobs WHERE job_id = ?", (out.job_id,)).fetchone() \
-        == ("claude", "owner not satisfied")
+        == ("claude", "analysis or pushback")
 
 
 def test_admitted_mistake_sends_the_next_message_to_claude(con):
@@ -184,3 +184,15 @@ def test_normal_follow_ups_stay_local(con):
     h(con, "GPU temp?")
     answer_last(con, "47 °C")
     assert not jobs.get(con, h(con, "thanks, and the CPU?").job_id).senior
+
+
+@pytest.mark.parametrize("msg", ["Do some back testing on CCL earnings", "Real backtrst", "write code and backtest",
+                                 "build a portfolio strategy"])
+def test_analysis_goes_to_claude_even_first_message(con, msg):
+    assert jobs.get(con, h(con, msg).job_id).senior
+
+
+def test_is_this_real_is_pushback(con):
+    h(con, "x")
+    answer_last(con, "a table of numbers")
+    assert jobs.get(con, h(con, "How is this real?").job_id).senior

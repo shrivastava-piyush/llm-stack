@@ -96,7 +96,7 @@ def test_tool_job_runs_in_its_workspace(backend, tmp_path):
     job = jobs.get(con, jid)
     assert (job.status, job.result, job.tools) == ("done", "hello", True)
     ws = tmp_path / "ws" / str(jid)
-    assert (ws / "note.txt").read_text() == "ok" and (ws / ".agent/transcript.json").exists()
+    assert (ws / "note.txt").read_text() == "ok" and (ws / f".agent/job-{jid}-transcript.json").exists()
     assert FakeLlama.seen[0]["max_tokens"] == 4096  # raised to cover the thinking budget
     assert FakeLlama.seen[0]["tools"] and acon.execute("SELECT count(*) FROM model_calls").fetchone() == (2,)
 
@@ -168,3 +168,15 @@ def test_senior_job_goes_to_claude_first(backend, tmp_path, monkeypatch):
     FakeLlama.reply = None  # the GPU must not be called
     run_once(con, backend, None, workspaces=tmp_path / "ws")
     assert jobs.get(con, jid).result == "checked answer" and "not satisfied" in seen["reason"]
+
+
+def test_unverified_analysis_is_not_delivered(backend, tmp_path, monkeypatch):
+    from tools import escalate
+    con = queue(tmp_path)
+    jid = jobs.submit(con, "gpu", "Owner: backtest CCL earnings", tools=True)
+    FakeLlama.queue = [{**LLAMA_REPLY, "choices": [{"message": {"content": "CCL rises 13.4% after earnings."}}]}]
+    monkeypatch.setattr(escalate, "hand_to_claude", lambda a, c: "Claude is not available (test)")
+    run_once(con, backend, None, workspaces=tmp_path / "ws")
+    result = jobs.get(con, jid).result
+    assert result.startswith("⚠️ **I could not produce a verified result**") and "13.4%" in result  # named, not claimed
+    assert "no real data" in result

@@ -223,6 +223,15 @@
 - DECIDED (owner, 2026-12-14): GPU first; when the local run fails (step limit, empty reply, repeated
   malformed tool calls) Claude takes the task over automatically (usage guard applies; agent/worker.py
   claude_takeover). The GPU's own hand_to_claude stays available. Later: add a CPU-checker flag as a trigger.
+- 2026-12-15 backtest failure: the GPU "backtested" with invented numbers (sandbox has no network, yfinance
+  failed, it wrote "create a realistic backtest... simulate"); Claude hand-off had NEVER run from the
+  systemd worker (claude not on its PATH; fixed: absolute path + startup check, verified inside systemd-run).
+  Added: tools/market.py (price_history: Nasdaq ~10y daily; earnings_dates: SEC 8-K 2.02 dates + Nasdaq EPS),
+  sandbox refuses random/"synthetic/realistic/hypothetical" data, analysis requests route to Claude,
+  per-job transcripts, and a verification gate (agent/verify.py): analysis answers need a successful data
+  tool, a python run, and every number traceable to a tool output; else one Claude retry, then an honest
+  "could not verify". Live (pre-gate): Claude+GPU backtest in 200 s; 6 checked closes matched Nasdaq, but
+  Claude had pasted web prices into code -> the gate would have blocked it; Claude now told to use data tools.
 - 2026-12-15 routing fix (owner: "the routing is incorrect"): the GPU gave a wrong CCL reason, admitted it when
   corrected, then repeated it on "dig deeper"; Claude was never used because only failures escalated.
   New deterministic triggers (chat/commands.py wants_senior): owner pushback in the chat (try again, dig

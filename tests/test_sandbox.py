@@ -58,3 +58,19 @@ def test_errors_and_timeout(tmp_path):
     assert r.exit_code is None and "start" in r.output
     names = subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True).stdout
     assert "llm-sbx-" not in names  # the timed-out container was killed
+
+
+@pytest.mark.parametrize("code", ["import numpy as np\nx = np.random.normal(0, 1, 100)",
+                                  "import random\nprint(random.random())",
+                                  "rng = np.random.default_rng(1)",
+                                  "# Create realistic backtest data based on known patterns\nd = [1, 2]",
+                                  "data = [3.4, -4.1]  # hypothetical earnings moves"])
+def test_random_or_invented_data_is_refused(code, tmp_path):
+    from tools.sandbox import python_tool
+    from tools.base import Context
+    assert python_tool({"code": code}, Context(tmp_path)).startswith("refused:")
+
+
+def test_real_analysis_code_is_not_refused():
+    from tools.sandbox import refusal
+    assert refusal("import pandas as pd\ndf = pd.read_csv('data/CCL_daily.csv')  # real prices\nprint(df.close.pct_change().std())") is None

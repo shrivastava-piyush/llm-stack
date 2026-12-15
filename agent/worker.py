@@ -19,6 +19,7 @@ import agent.backends as backends
 import agent.audit as audit
 import agent.jobs as jobs
 from agent import approvals
+from agent import verify
 from agent.claude_cli import claude_bin
 from agent.loop import BAD_CALL, TOOL_SYSTEM, AgentResult, run_agent, save_transcript
 from tools import escalate
@@ -30,6 +31,34 @@ from tools.registry import job_tools
 NO_ACCESS = re.compile(r"\b(?:don'?t|do not|doesn'?t|cannot|can'?t|unable to)\b[^.\n]{0,40}"
                        r"\b(?:access|connect|browse|look up)\b[^.\n]{0,40}"
                        r"\b(?:real[- ]?time|internet|web|live|current|up[- ]to[- ]date)", re.I)
+
+
+def verification_problems(r: AgentResult, ctx: Context, job: jobs.Job) -> list[str]:
+    ev = verify.gather(sorted((ctx.workspace / ".agent").glob(f"job-{job.id}-*.json")))
+    return verify.check(r.answer, ev, owner_files="(The owner sent these files" in job.prompt)
+
+
+def verified(r: AgentResult, ctx: Context, job: jobs.Job) -> AgentResult:
+    """Verification gate (owner: do it for real, never fake it): an analysis answer is delivered only if real
+    data was used, code ran, and every number comes from a tool output. One retry with Claude, then an honest
+    report instead of unverified numbers."""
+    problems = verification_problems(r, ctx, job)
+    if not problems:
+        return r
+    logging.warning(f"Job {job.id} failed verification: {problems}")
+    save_transcript(r, ctx, name="transcript-unverified.json")
+    retry = claude_takeover(AgentResult(False, "the previous answer failed verification: " + "; ".join(problems)
+                                        + ". Redo it for real: get real data (price_history, earnings_dates), "
+                                        "compute every number with the python tool from those files, and "
+                                        "report only numbers that the tools printed", 0, 0, []), ctx)
+    if retry.ok:
+        save_transcript(retry, ctx, name="transcript-retry.json")
+        if not (problems := verification_problems(retry, ctx, job)):
+            return retry
+    return AgentResult(True, "⚠️ **I could not produce a verified result**, so I am not giving you numbers.\n\n"
+                       + "\n".join(f"- {p}" for p in problems)
+                       + "\n\nSay *try again* to retry, or tell me where the data should come from.",
+                       r.steps, r.tool_calls, r.messages)
 
 
 def claude_takeover(failed: AgentResult, ctx: Context) -> AgentResult:
@@ -57,29 +86,30 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
     ctx = Context(jobs.workspace(job.id, workspaces, job.workspace), approve=approve, log_auto=log_auto,
                   task=job.prompt, job_id=job.id)
     ctx.workspace.mkdir(parents=True, exist_ok=True)
-    if job.senior:  # the owner corrected or retried the last answer: Claude handles it
-        r = claude_takeover(AgentResult(False, "the owner was not satisfied with the previous answer "
-                                        "(corrected it or asked to retry or dig deeper)", 0, 0, []), ctx)
-        if r.ok:
-            save_transcript(r, ctx)
-            jobs.finish(con, job.id, r.answer)
-            return
-    try:
-        r = run_agent(backend, job.prompt, job_tools(), ctx, system=job.system or TOOL_SYSTEM,
-                      max_tokens=max(job.max_tokens, 4096), audit_con=audit_con, caller=f"job:{job.id}")
-    except backends.BackendError as e:
-        if BAD_CALL not in str(e):  # model down: retry the job later
-            jobs.fail(con, job.id, str(e), retry=True)
-            logging.warning(f"Job {job.id} failed: {e}")
-            return
-        r = AgentResult(False, f"repeated malformed tool calls ({e})"[:300], 0, 0, [])
-    if r.ok and NO_ACCESS.search(r.answer):  # "I can't look that up" is a failure, not an answer
-        r = AgentResult(False, f"answered that it had no access: {r.answer[:150]}", r.steps, r.tool_calls,
-                        r.messages)
-    if not r.ok:  # routing rule (owner decision): the local agent failed -> Claude takes the task over
-        save_transcript(r, ctx, name="transcript-local.json")
-        r = claude_takeover(r, ctx)
+    r = None
+    if job.senior:  # analysis work or owner pushback: Claude handles it (the local agent if Claude can't)
+        r = claude_takeover(AgentResult(False, "analysis work or the owner was not satisfied with the previous "
+                                        "answer: plan it, check it, and compute with real data", 0, 0, []), ctx)
+        r = r if r.ok else None
+    if r is None:
+        try:
+            r = run_agent(backend, job.prompt, job_tools(), ctx, system=job.system or TOOL_SYSTEM,
+                          max_tokens=max(job.max_tokens, 4096), audit_con=audit_con, caller=f"job:{job.id}")
+        except backends.BackendError as e:
+            if BAD_CALL not in str(e):  # model down: retry the job later
+                jobs.fail(con, job.id, str(e), retry=True)
+                logging.warning(f"Job {job.id} failed: {e}")
+                return
+            r = AgentResult(False, f"repeated malformed tool calls ({e})"[:300], 0, 0, [])
+        if r.ok and NO_ACCESS.search(r.answer):  # "I can't look that up" is a failure, not an answer
+            r = AgentResult(False, f"answered that it had no access: {r.answer[:150]}", r.steps, r.tool_calls,
+                            r.messages)
+        if not r.ok:  # routing rule (owner decision): the local agent failed -> Claude takes the task over
+            save_transcript(r, ctx, name="transcript-local.json")
+            r = claude_takeover(r, ctx)
     save_transcript(r, ctx)
+    if r.ok and verify.is_analysis(job.prompt):
+        r = verified(r, ctx, job)
     if r.ok:
         jobs.finish(con, job.id, r.answer)
         logging.info(f"Job {job.id} finished ({r.steps} steps, {r.tool_calls} tool calls)")

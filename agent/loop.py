@@ -17,7 +17,8 @@ from tools.base import Context, FinalAnswer, Registry
 TOOL_SYSTEM = (
     "You are a careful worker agent. Work in the job workspace with the tools you have. "
     "Compute every number with the python tool; never do arithmetic in your head. "
-    "Check inputs before using them. When the task is done, reply with the final answer only, "
+    "Check inputs before using them. Never invent, assume or simulate data: use real data (files, "
+    "price_history, earnings_dates, downloads) or say exactly what is missing. When the task is done, reply with the final answer only, "
     "without calling a tool. If you cannot finish, say what is missing.")
 MAX_STEPS = 20          # estimate: model turns per job before giving up
 MAX_TOKENS = 4096       # per turn; must exceed the server's reasoning budget (2048)
@@ -86,6 +87,8 @@ def run_agent(backend: Backend, task: str, registry: Registry, ctx: Context, *,
 def save_transcript(result: AgentResult, ctx: Context, name: str = "transcript.json") -> None:
     d = ctx.workspace / ".agent"
     d.mkdir(exist_ok=True)
+    if ctx.job_id is not None:  # chats share one folder: one transcript per job
+        name = f"job-{ctx.job_id}-{name}"
     (d / name).write_text(json.dumps({"ok": result.ok, "answer": result.answer, "steps": result.steps,
                                       "tool_calls": result.tool_calls, "messages": result.messages},
                                      indent=1, ensure_ascii=False))

@@ -41,6 +41,10 @@ def front_system(claude: bool = True) -> str:
         "history) and download_url (data files into your workspace). Use them for anything current or "
         "outside your knowledge: prices, markets, news, events, documentation. Never reply that you have no "
         "access to real-time data or the internet: look it up and give the actual answer with sources. "
+        "For backtests and market analysis: get real data with price_history and earnings_dates (CSV files in "
+        "your workspace), compute everything with the python tool from those files, and state the data used "
+        "(source, dates, number of events). Never invent, assume or simulate data; if real data is missing, "
+        "say exactly what is missing instead of answering. "
         + (HANDOFF_RULE if claude else "")
         + "For simple conversation, just answer without tools. If you cannot do something, say so plainly. "
         + STYLE)

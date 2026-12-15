@@ -7,6 +7,7 @@ Image: deploy/sandbox (build with deploy/sandbox/build.sh).
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import uuid
 from dataclasses import dataclass
@@ -56,10 +57,29 @@ def run_code(code: str, ctx: Context, timeout_s: float = TIMEOUT_S, image: str =
     return RunResult(p.returncode, clip(p.stdout))
 
 
+# Owner rules: deterministic only (no random numbers) and never invented data presented as real.
+RANDOM = re.compile(r"\b(?:np\.random|numpy\.random|default_rng|import random\b|from random import|"
+                    r"random\.(?:random|randint|uniform|gauss|choice|choices|sample|shuffle|seed)\b)")
+INVENTED = re.compile(r"#[^\n]*\b(?:synthetic|hypothetical|realistic|illustrative|made[- ]up|fake|dummy|"
+                      r"placeholder|sample data|example data|approximate data|simulated data)\b", re.I)
+
+
+def refusal(code: str) -> str | None:
+    if RANDOM.search(code):
+        return ("refused: random numbers are not allowed (deterministic analysis only). Use real data: "
+                "price_history, earnings_dates, download_url or the owner's files.")
+    if INVENTED.search(code):
+        return ("refused: this code works on invented data. Never make up data. Get real data (price_history, "
+                "earnings_dates, download_url) or tell the owner exactly which data you could not get.")
+    return None
+
+
 def python_tool(args: dict, ctx: Context) -> str:
     code = args.get("code")
     if not isinstance(code, str) or not code.strip():
         raise ToolError("code must be a non-empty string")
+    if (why := refusal(code)) is not None:
+        return why
     r = run_code(code, ctx)
     if r.exit_code is None:
         return f"timeout after {TIMEOUT_S:.0f} s (killed)\n{r.output}"
