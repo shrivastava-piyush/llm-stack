@@ -34,12 +34,14 @@ CREATE TABLE IF NOT EXISTS jobs (
     parent_id   INTEGER,
     depth       INTEGER NOT NULL DEFAULT 0,
     tools       INTEGER NOT NULL DEFAULT 0,
-    workspace   TEXT
+    workspace   TEXT,
+    senior      INTEGER NOT NULL DEFAULT 0
 );
 """
 # columns added after the first release: name -> DDL, applied by init() to older databases
 MIGRATIONS: dict[str, str] = {"tools": "ALTER TABLE jobs ADD COLUMN tools INTEGER NOT NULL DEFAULT 0",
-                               "workspace": "ALTER TABLE jobs ADD COLUMN workspace TEXT"}
+                               "workspace": "ALTER TABLE jobs ADD COLUMN workspace TEXT",
+                               "senior": "ALTER TABLE jobs ADD COLUMN senior INTEGER NOT NULL DEFAULT 0"}
 
 # Index to speed up common queries
 INDEX: str = """
@@ -73,11 +75,12 @@ class Job:
     depth: int
     tools: bool = False  # run with the tool loop in a workspace
     workspace: str | None = None  # shared folder (a chat's project folder); None = the job's own folder
+    senior: bool = False          # start with Claude (owner corrected or retried the local answer)
 
     @staticmethod
     def from_row(row: dict) -> "Job":
         """Create a :class:`Job` from a column-name -> value mapping."""
-        return Job(**{**row, "tools": bool(row["tools"])})
+        return Job(**{**row, "tools": bool(row["tools"]), "senior": bool(row["senior"])})
 
 
 # --------------------------------------------------------------------------- #
@@ -119,6 +122,7 @@ def submit(
     files: tuple[Path, ...] = (),
     workspaces: Path | None = None,
     shared_workspace: Path | None = None,
+    senior: bool = False,
 ) -> int:
     """
     Insert a new job into the queue.
@@ -146,8 +150,8 @@ def submit(
         """
         INSERT INTO jobs
         (created, updated, agent, status, prompt, system, max_tokens,
-         parent_id, depth, tools, workspace)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         parent_id, depth, tools, workspace, senior)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             now,
@@ -161,6 +165,7 @@ def submit(
             depth,
             int(tools),
             str(shared_workspace) if shared_workspace else None,
+            int(senior),
         ),
     )
     job_id = cur.lastrowid

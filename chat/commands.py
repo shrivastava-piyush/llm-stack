@@ -9,6 +9,7 @@ with the route and its reason, so the bot can answer after a restart and the rou
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -120,6 +121,7 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     limit, window = CHAT_RATE_LIMIT
     if recent_message_count(con, now, window) >= limit:
         return Outgoing(f"rate limit: at most {limit} messages per {window / 60:.0f} minutes")
+    senior = wants_senior(con, room_id, msg)
     prompt = memory.prompt(con, room_id, msg)
     files = pending_files(con, room_id, now)
     if files:
@@ -130,14 +132,33 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
         folder = memory.room_folder(room_id)
         folder.mkdir(parents=True, exist_ok=True)
         job_id = jobs.submit(con, r.agent, prompt, system=FRONT_SYSTEM, tools=True,
-                             files=tuple(p for _, p in files), shared_workspace=folder)
+                             files=tuple(p for _, p in files), shared_workspace=folder, senior=senior)
     except (OSError, ValueError) as e:
         return Outgoing(f"could not attach the files: {e}")
     con.executemany("UPDATE chat_files SET job_id = ? WHERE id = ?", [(job_id, i) for i, _ in files])
     con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text, route, route_reason)"
-                " VALUES (?,?,?,?,0,?,?,?)", (job_id, room_id, event_id, now, msg, r.agent, r.reason))
+                " VALUES (?,?,?,?,0,?,?,?)", (job_id, room_id, event_id, now, msg, "claude" if senior else r.agent,
+                                              "owner not satisfied" if senior else r.reason))
     con.commit()
     return Outgoing("", job_id, quiet=True)
+
+
+RETRY = re.compile(r"\b(?:try again|retry|redo|dig deeper|go deeper|look (?:again|deeper)|check again|"
+                   r"double[- ]check|are you sure|(?:that'?s|that is|this is|it'?s|you'?re|you are) (?:wrong|not right|"
+                   r"incorrect|not correct|not true)|wrong answer|incorrect|not correct|makes no sense|"
+                   r"doesn'?t make sense|not what i asked)\b", re.I)
+ADMITTED = re.compile(r"\b(?:you'?re right|you are right|i apologi[sz]e|my mistake|i was wrong|sorry for the confusion)",
+                      re.I)
+
+
+def wants_senior(con: sqlite3.Connection, room_id: str, msg: str) -> bool:
+    """Routing rule (owner decision): when the owner pushes back on an answer in this chat (retry, dig deeper,
+    'that's wrong'), or the last answer admitted a mistake, the message goes to Claude."""
+    last = con.execute("SELECT j.result FROM chat_jobs c JOIN jobs j ON j.id = c.job_id WHERE c.room_id = ? "
+                       "AND j.status = 'done' ORDER BY c.job_id DESC LIMIT 1", (room_id,)).fetchone()
+    if last is None:
+        return False
+    return bool(RETRY.search(msg)) or bool(ADMITTED.search((last[0] or "")[:300]))
 
 
 def add_file(con: sqlite3.Connection, room_id: str, path: Path, now: float | None = None) -> str:

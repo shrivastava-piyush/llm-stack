@@ -158,3 +158,29 @@ def test_yes_only_answers_this_chats_requests(con):
 def test_new_chat_command(con):
     assert h(con, "new Tax 2026").new_room == "Tax 2026"
     assert h(con, "new").text == "usage: new <name>"
+
+
+def answer_last(con, text):
+    jid = con.execute("SELECT MAX(job_id) FROM chat_jobs").fetchone()[0]
+    con.execute("UPDATE jobs SET status = 'done', result = ? WHERE id = ?", (text, jid))
+
+
+def test_pushback_goes_to_claude(con):
+    assert not jobs.get(con, h(con, "try again").job_id).senior  # nothing to push back on yet
+    answer_last(con, "CCL fell on fuel costs.")
+    out = h(con, "Try to dig deeper")
+    assert jobs.get(con, out.job_id).senior
+    assert con.execute("SELECT route, route_reason FROM chat_jobs WHERE job_id = ?", (out.job_id,)).fetchone() \
+        == ("claude", "owner not satisfied")
+
+
+def test_admitted_mistake_sends_the_next_message_to_claude(con):
+    h(con, "why is CCL down?")
+    answer_last(con, "You're right - I apologize for the confusion. Oil prices fell.")
+    assert jobs.get(con, h(con, "so what is it then").job_id).senior
+
+
+def test_normal_follow_ups_stay_local(con):
+    h(con, "GPU temp?")
+    answer_last(con, "47 °C")
+    assert not jobs.get(con, h(con, "thanks, and the CPU?").job_id).senior

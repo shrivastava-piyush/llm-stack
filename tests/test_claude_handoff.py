@@ -83,3 +83,10 @@ def test_final_answer_ends_the_loop(backend, tmp_path):
 def test_tool_sets():
     assert "hand_to_claude" in job_tools().names() and "hand_to_claude" not in local_tools().names()
     assert {"python", "gpu_status", "run_command"} <= set(local_tools().names())
+
+
+def test_builtin_web_tools_are_enabled_and_allowed():
+    cmd = build_command("x", None, ("mcp__a__b",), builtin=("WebSearch", "WebFetch"))
+    assert cmd[cmd.index("--tools") + 1] == "WebSearch,WebFetch"
+    assert cmd[cmd.index("--allowedTools") + 1] == "mcp__a__b,WebSearch,WebFetch"
+    assert build_command("x", None)[build_command("x", None).index("--tools") + 1] == ""  # none by default

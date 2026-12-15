@@ -223,6 +223,13 @@
 - DECIDED (owner, 2026-12-14): GPU first; when the local run fails (step limit, empty reply, repeated
   malformed tool calls) Claude takes the task over automatically (usage guard applies; agent/worker.py
   claude_takeover). The GPU's own hand_to_claude stays available. Later: add a CPU-checker flag as a trigger.
+- 2026-12-15 routing fix (owner: "the routing is incorrect"): the GPU gave a wrong CCL reason, admitted it when
+  corrected, then repeated it on "dig deeper"; Claude was never used because only failures escalated.
+  New deterministic triggers (chat/commands.py wants_senior): owner pushback in the chat (try again, dig
+  deeper, that's wrong, are you sure, ...) or the last answer admitting a mistake -> the job starts with
+  Claude (jobs.senior). Claude now has WebSearch/WebFetch; steps it hands back are web-tainted (changes need
+  approval). Live: the same conversation -> sourced, dated answer (sector-wide sell-off, oil flat, fuel story
+  retracted) in 47 s, 1 Claude call.
 - Restart llm-gpu-server to load the vision projector (CPU, --no-mmproj-offload); test view_image live.
 - Automatic trash purge (empty_trash) on a timer; "empty trash" chat command.
 - Chat bot robustness: (1) nio crashed on a Tuwunel sync response without 'events' (after leaving a room;

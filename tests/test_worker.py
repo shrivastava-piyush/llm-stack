@@ -153,3 +153,18 @@ def test_no_access_answer_goes_to_claude(backend, tmp_path, monkeypatch):
     monkeypatch.setattr(escalate, "hand_to_claude", claude)
     run_once(con, backend, None, workspaces=tmp_path / "ws")
     assert jobs.get(con, jid).result == "CCL fell 3% after ..."
+
+
+def test_senior_job_goes_to_claude_first(backend, tmp_path, monkeypatch):
+    from tools import escalate
+    from tools.base import FinalAnswer
+    con = queue(tmp_path)
+    jid = jobs.submit(con, "gpu", "dig deeper", tools=True, senior=True)
+    seen = {}
+    def claude(args, ctx):
+        seen["reason"] = args["reason"]
+        raise FinalAnswer("checked answer")
+    monkeypatch.setattr(escalate, "hand_to_claude", claude)
+    FakeLlama.reply = None  # the GPU must not be called
+    run_once(con, backend, None, workspaces=tmp_path / "ws")
+    assert jobs.get(con, jid).result == "checked answer" and "not satisfied" in seen["reason"]

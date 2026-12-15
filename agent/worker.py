@@ -34,7 +34,8 @@ NO_ACCESS = re.compile(r"\b(?:don'?t|do not|doesn'?t|cannot|can'?t|unable to)\b[
 def claude_takeover(failed: AgentResult, ctx: Context) -> AgentResult:
     """Hand a failed local run to Claude (usage guard applies); keep the failure if Claude is unavailable."""
     try:
-        note = escalate.hand_to_claude({"reason": f"the local agent failed: {failed.answer[:200]}"}, ctx)
+        why = failed.answer if failed.steps == 0 else f"the local agent failed: {failed.answer}"
+        note = escalate.hand_to_claude({"reason": why[:300]}, ctx)
     except FinalAnswer as f:
         return AgentResult(True, f.text.strip(), failed.steps, failed.tool_calls + 1, failed.messages)
     logging.warning(f"Claude takeover not possible: {note[:200]}")
@@ -55,6 +56,13 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
     ctx = Context(jobs.workspace(job.id, workspaces, job.workspace), approve=approve, log_auto=log_auto,
                   task=job.prompt, job_id=job.id)
     ctx.workspace.mkdir(parents=True, exist_ok=True)
+    if job.senior:  # the owner corrected or retried the last answer: Claude handles it
+        r = claude_takeover(AgentResult(False, "the owner was not satisfied with the previous answer "
+                                        "(corrected it or asked to retry or dig deeper)", 0, 0, []), ctx)
+        if r.ok:
+            save_transcript(r, ctx)
+            jobs.finish(con, job.id, r.answer)
+            return
     try:
         r = run_agent(backend, job.prompt, job_tools(), ctx, system=job.system or TOOL_SYSTEM,
                       max_tokens=max(job.max_tokens, 4096), audit_con=audit_con, caller=f"job:{job.id}")

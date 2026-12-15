@@ -29,13 +29,14 @@ class ClaudeResult:
 
 
 def build_command(prompt: str, mcp_config: Path | None, allowed_tools: tuple[str, ...] = (),
-                  system: str = "", model: str = MODEL) -> list[str]:
-    cmd = ["claude", "-p", prompt, "--output-format", "json", "--model", model, "--tools", "",
+                  system: str = "", model: str = MODEL, builtin: tuple[str, ...] = ()) -> list[str]:
+    """`builtin`: Claude Code's own tools to enable (e.g. WebSearch, WebFetch); none by default."""
+    cmd = ["claude", "-p", prompt, "--output-format", "json", "--model", model, "--tools", ",".join(builtin),
            "--strict-mcp-config", "--no-session-persistence"]
     if mcp_config is not None:
         cmd += ["--mcp-config", str(mcp_config)]
-    if allowed_tools:
-        cmd += ["--allowedTools", ",".join(allowed_tools)]
+    if allowed_tools or builtin:
+        cmd += ["--allowedTools", ",".join((*allowed_tools, *builtin))]
     if system:
         cmd += ["--append-system-prompt", system]
     return cmd
@@ -57,9 +58,10 @@ def parse_result(stdout: str) -> ClaudeResult:
 
 
 def run_claude(prompt: str, mcp_config: Path | None = None, allowed_tools: tuple[str, ...] = (),
-               system: str = "", cwd: Path | None = None, timeout_s: float = TIMEOUT_S) -> ClaudeResult:
+               system: str = "", cwd: Path | None = None, timeout_s: float = TIMEOUT_S,
+               builtin: tuple[str, ...] = ()) -> ClaudeResult:
     try:
-        p = subprocess.run(build_command(prompt, mcp_config, allowed_tools, system), capture_output=True,
+        p = subprocess.run(build_command(prompt, mcp_config, allowed_tools, system, builtin=builtin), capture_output=True,
                            text=True, timeout=timeout_s, cwd=cwd, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return ClaudeResult(False, "", 0.0, 0, 0, 0, timeout_s, f"timeout after {timeout_s:.0f} s")
