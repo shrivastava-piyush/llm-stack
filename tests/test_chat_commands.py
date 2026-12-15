@@ -113,3 +113,23 @@ def test_yes_no_settle_pending_approvals_only(con):
     assert h(con, "no").text == "Denied, not running: rm x"
     a = approvals.request(con, 1, "ls", "r")
     assert c.approval_prompt(approvals._get(con, a)).startswith("The assistant wants to run this on the PC:\n\nls")
+
+
+def test_files_go_with_the_next_message(con, tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, "WORKSPACES", tmp_path / "ws")
+    photo = tmp_path / "inbox" / "photo.jpg"
+    photo.parent.mkdir()
+    photo.write_bytes(b"jpg")
+    assert c.add_file(con, "!room", photo, now=1000.0) == "Got it: photo.jpg. What should I do with it?"
+    out = h(con, "what is in this picture?", now=1100.0)
+    job = jobs.get(con, out.job_id)
+    assert job.prompt.endswith("(The owner sent these files; they are in your workspace: photo.jpg)")
+    assert (tmp_path / "ws" / str(out.job_id) / "photo.jpg").read_bytes() == b"jpg"
+    assert "photo.jpg" not in jobs.get(con, h(con, "thanks", now=1200.0).job_id).prompt  # used once
+
+
+def test_old_files_are_not_attached(con, tmp_path):
+    old = tmp_path / "old.pdf"
+    old.write_bytes(b"%PDF")
+    c.add_file(con, "!room", old, now=1000.0)
+    assert "old.pdf" not in jobs.get(con, h(con, "hi", now=1000.0 + c.FILE_WINDOW_S + 1).job_id).prompt

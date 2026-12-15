@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -41,6 +42,15 @@ CREATE TABLE IF NOT EXISTS chat_jobs (
     route TEXT,                            -- agent the front router chose
     route_reason TEXT                      -- why (agent/front.py)
 )"""
+FILES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS chat_files (
+    id INTEGER PRIMARY KEY,
+    room_id TEXT NOT NULL,
+    path TEXT NOT NULL,     -- saved copy in the bot's inbox
+    created REAL NOT NULL,
+    job_id INTEGER          -- set when a message used it
+)"""
+FILE_WINDOW_S = 3600.0  # files sent in the last hour go with the next message
 COLUMNS = {"threaded": "INTEGER NOT NULL DEFAULT 1", "user_text": "TEXT",  # added after the first version
            "route": "TEXT", "route_reason": "TEXT"}
 
@@ -58,6 +68,7 @@ YES, NO = {"yes", "y", "approve"}, {"no", "n", "deny"}  # not "ok": the owner sa
 def init(con: sqlite3.Connection) -> None:
     jobs.init(con)
     approvals.init(con)
+    con.execute(FILES_SCHEMA)
     con.execute(SCHEMA)
     have = {row[1] for row in con.execute("PRAGMA table_info(chat_jobs)")}
     for col, decl in COLUMNS.items():
@@ -109,12 +120,35 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     if recent_message_count(con, now, window) >= limit:
         return Outgoing(f"rate limit: at most {limit} messages per {window / 60:.0f} minutes")
     prompt = chat_prompt(con, room_id, msg)
+    files = pending_files(con, room_id, now)
+    if files:
+        prompt += "\n\n(The owner sent these files; they are in your workspace: " + \
+            ", ".join(p.name for _, p in files) + ")"
     r = route(len(prompt), health)
-    job_id = jobs.submit(con, r.agent, prompt, system=FRONT_SYSTEM, tools=True)
+    try:
+        job_id = jobs.submit(con, r.agent, prompt, system=FRONT_SYSTEM, tools=True,
+                             files=tuple(p for _, p in files))
+    except (OSError, ValueError) as e:
+        return Outgoing(f"could not attach the files: {e}")
+    con.executemany("UPDATE chat_files SET job_id = ? WHERE id = ?", [(job_id, i) for i, _ in files])
     con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text, route, route_reason)"
                 " VALUES (?,?,?,?,0,?,?,?)", (job_id, room_id, event_id, now, msg, r.agent, r.reason))
     con.commit()
     return Outgoing("", job_id, quiet=True)
+
+
+def add_file(con: sqlite3.Connection, room_id: str, path: Path, now: float | None = None) -> str:
+    """A file the owner sent: kept for their next message."""
+    con.execute("INSERT INTO chat_files (room_id, path, created) VALUES (?, ?, ?)",
+                (room_id, str(path), time.time() if now is None else now))
+    con.commit()
+    return f"Got it: {path.name}. What should I do with it?"
+
+
+def pending_files(con: sqlite3.Connection, room_id: str, now: float) -> list[tuple[int, Path]]:
+    rows = con.execute("SELECT id, path FROM chat_files WHERE room_id = ? AND job_id IS NULL AND created >= ?"
+                       " ORDER BY id", (room_id, now - FILE_WINDOW_S)).fetchall()
+    return [(i, Path(p)) for i, p in rows if Path(p).is_file()]
 
 
 def approval_prompt(a: approvals.Approval) -> str:

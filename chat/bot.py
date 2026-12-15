@@ -17,7 +17,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from nio import AsyncClient, InviteMemberEvent, LoginResponse, MatrixRoom, RoomCreateResponse, RoomMessageText
+from nio import (AsyncClient, DownloadError, InviteMemberEvent, LoginResponse, MatrixRoom, RoomCreateResponse,
+                 RoomMessageMedia, RoomMessageText)
 from nio.api import RoomPreset, RoomVisibility
 
 from agent import approvals, audit, jobs
@@ -28,6 +29,8 @@ from chat import commands
 HOMESERVER = os.environ.get("LLM_MATRIX_URL", "http://127.0.0.1:8008")
 DIR = Path.home() / "llm-data/matrix"
 POLL_S = 3.0
+INBOX = DIR / "inbox"          # files the owner sends; copied into a job's workspace when used
+MAX_FILE_BYTES = 50 * 2**20    # estimate: enough for photos and documents
 log = logging.getLogger("chat.bot")
 
 
@@ -39,6 +42,12 @@ def write_private(path: Path, data: dict) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(data, f, indent=1)
+
+
+def safe_name(name: str) -> str:
+    """A plain file name from whatever the client sent (no folders, no hidden files)."""
+    name = Path(name or "file").name.lstrip(".").strip() or "file"
+    return "".join(c if c.isalnum() or c in "._- " else "_" for c in name)[:120]
 
 
 def direct_reply(event_id: str, text: str) -> dict:
@@ -102,6 +111,26 @@ class Bot:
         else:
             await self.client.room_send(room.room_id, "m.room.message", thread_reply(event.event_id, out.text))
 
+    async def on_media(self, room: MatrixRoom, event: RoomMessageMedia) -> None:
+        """A photo or file from the owner: save it; the next message can use it."""
+        if event.sender != self.owner or room.room_id != self.state.get("room_id"):
+            return
+        content = event.source.get("content", {})
+        name = safe_name(content.get("filename") or event.body)
+        size = (content.get("info") or {}).get("size") or 0
+        if size > MAX_FILE_BYTES:
+            text = f"{name} is too large ({size / 2**20:.0f} MiB; limit {MAX_FILE_BYTES // 2**20} MiB)"
+        else:
+            r = await self.client.download(mxc=event.url)
+            if isinstance(r, DownloadError) or len(r.body) > MAX_FILE_BYTES:
+                text = f"could not download {name}: {getattr(r, 'message', 'too large')}"
+            else:
+                path = INBOX / event.event_id.strip("$").replace("/", "_") / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(r.body)
+                text = commands.add_file(self.con, room.room_id, path)
+        await self.client.room_send(room.room_id, "m.room.message", direct_reply(event.event_id, text))
+
     async def on_invite(self, room: MatrixRoom, event: InviteMemberEvent) -> None:
         if event.sender == self.owner and event.state_key == self.me["user_id"]:
             await self.client.join(room.room_id)
@@ -127,6 +156,7 @@ class Bot:
         room = await self.ensure_room()
         await self.client.sync(timeout=0, full_state=True)  # skip history: callbacks only see new events
         self.client.add_event_callback(self.on_message, RoomMessageText)
+        self.client.add_event_callback(self.on_media, RoomMessageMedia)
         self.client.add_event_callback(self.on_invite, InviteMemberEvent)
         log.info("bot ready in %s", room)
         await asyncio.gather(self.client.sync_forever(timeout=30_000), self.report_finished())
