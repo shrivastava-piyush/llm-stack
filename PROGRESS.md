@@ -40,6 +40,11 @@
    Measured: temperature-0 replies are byte-identical across 3 runs (one request at a time); not yet
    tested with the other slot busy. Next: design from §10.5, with outcome labels logged first.
 
+4. Talk to Claude from the phone (2026-12-15): "claude, <msg>" for one message, "claude on/off" per chat;
+   the reply says when Claude was unavailable and the local model answered. Live: a job through the real
+   worker was answered by Claude (handoff logged). NOT yet tried by the owner in Element.
+   Dashboard went live with this restart: crashed on SQLite cross-thread use; fixed, weekly report posted.
+
 ### Blocked on user
 - BIOS: only 8 of 16 cores online, SMT off (bare metal). Enable if intended (doubles data capacity).
 
