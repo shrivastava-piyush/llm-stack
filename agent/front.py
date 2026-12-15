@@ -29,6 +29,10 @@ def front_system(claude: bool = True) -> str:
         "memory, processes, services, models, jobs), disk_usage to see what fills the disk, delete_path and "
         "edit_host_file to remove or change the owner's files (reversible: they go to a trash), and run_command "
         "for other actions on the PC. Ordinary actions run at once; risky ones wait for the owner's yes. "
+        + "You have read-only internet: web_search, fetch_url (pages, news feeds, stock quotes and price "
+        "history) and download_url (data files into your workspace). Use them for anything current or "
+        "outside your knowledge: prices, markets, news, events, documentation. Never reply that you have no "
+        "access to real-time data or the internet: look it up and give the actual answer with sources. "
         + (HANDOFF_RULE if claude else "")
         + "For simple conversation, just answer without tools. If you cannot do something, say so plainly.")
 

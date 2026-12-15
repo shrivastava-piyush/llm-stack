@@ -138,3 +138,18 @@ def test_failed_local_run_is_taken_over_by_claude(backend, tmp_path, monkeypatch
     jid2 = jobs.submit(con, "gpu", "hard", tools=True)
     run_once(con, backend, None, workspaces=tmp_path / "ws")
     assert jobs.get(con, jid2).status == "failed"
+
+
+def test_no_access_answer_goes_to_claude(backend, tmp_path, monkeypatch):
+    from tools import escalate
+    from tools.base import FinalAnswer
+    con = queue(tmp_path)
+    jid = jobs.submit(con, "gpu", "why is CCL down today?", tools=True)
+    FakeLlama.queue = [{**LLAMA_REPLY, "choices": [{"message": {
+        "content": "I don't have access to real-time stock data."}}]}]
+    def claude(args, ctx):
+        assert "no access" in args["reason"]
+        raise FinalAnswer("CCL fell 3% after ...")
+    monkeypatch.setattr(escalate, "hand_to_claude", claude)
+    run_once(con, backend, None, workspaces=tmp_path / "ws")
+    assert jobs.get(con, jid).result == "CCL fell 3% after ..."

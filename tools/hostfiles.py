@@ -55,12 +55,13 @@ def _target(args: dict) -> Path:
 
 def _allowed(path: Path, action: str, reason: str, ctx: Context) -> str | None:
     """None if it may go ahead; otherwise the text to return to the model."""
-    if not protected(path):
+    if not protected(path) and "web" not in ctx.flags:  # after web content, every change needs the owner
         return None
     if ctx.approve is None:
-        raise ToolError(f"{path} is protected and no owner is available to approve")
+        raise ToolError(f"{path}: needs the owner's approval and no owner is available here")
     status = ctx.approve(f"{action} {path}", reason)
-    return None if status == "approved" else f"not done: {path} is protected and the owner's answer was '{status}'."
+    why = "is protected" if protected(path) else "needs approval after reading web content"
+    return None if status == "approved" else f"not done: {path} {why} and the owner's answer was '{status}'."
 
 
 def delete_path(args: dict, ctx: Context) -> str:

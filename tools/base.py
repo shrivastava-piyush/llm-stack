@@ -4,7 +4,7 @@ Drafted by the local Qwen3.5-35B from a spec, reviewed by Claude.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -20,6 +20,7 @@ class Context:
     log_auto: Callable[[str, str], None] | None = None  # records a command the policy ran without asking
     task: str = ""             # the job's task as given (for hand-offs)
     job_id: int | None = None
+    flags: set[str] = field(default_factory=set)  # per-run markers, e.g. "web": web content was read
 
 
 class ToolError(Exception):

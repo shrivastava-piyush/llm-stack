@@ -157,6 +157,13 @@
   Next (routing checks without the owner): CPU checker reviews each answer after it is sent; daily routing
   report (routes, fallbacks, failures, latency, checker flags) and alerts only on anomalies; a fixed routing test
   set run on every rule change; Claude as a route in step 5 (usage guard).
+- 2026-12-14: read-only internet for the GPU agent (owner decision): tools/web.py web_search (DuckDuckGo HTML),
+  fetch_url (pages, Nasdaq quote/history API, Google News RSS), download_url (data files into the workspace).
+  GET only, public IPs only (checked per hop, connection pinned to the checked IP), size/time limits.
+  Taint: after web content, any change to the PC needs approval for the rest of the job. "No access to
+  real-time data" answers count as failures -> Claude takeover. Live check: "why is CCL dropping today?"
+  answered in 7 s from search + 2 news pages (reasons not independently verified).
+  Yahoo chart API returned 429 from this IP; stooq needs JavaScript; Nasdaq API works.
 - 2026-12-14: chat bot end-to-end encryption (Element encrypts chats the owner creates; the bot could not read
   them and stayed silent: a test gap, the API-based e2e sent unencrypted). Bot now has device keys
   (~/llm-data/matrix/crypto), decrypts text and files, replies visibly when it cannot decrypt.

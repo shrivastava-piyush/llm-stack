@@ -8,9 +8,10 @@ from tools.host import HOST_TOOLS
 from tools.hostfiles import HOSTFILE_TOOLS
 from tools.sandbox import PYTHON_TOOL
 from tools.system import SYSTEM_TOOLS
+from tools.web import WEB_TOOLS
 
 
-LOCAL = [*FILE_TOOLS, *DOCUMENT_TOOLS, PYTHON_TOOL, *SYSTEM_TOOLS, *HOST_TOOLS, *HOSTFILE_TOOLS]
+LOCAL = [*FILE_TOOLS, *DOCUMENT_TOOLS, PYTHON_TOOL, *SYSTEM_TOOLS, *HOST_TOOLS, *HOSTFILE_TOOLS, *WEB_TOOLS]
 
 
 def local_tools() -> Registry:

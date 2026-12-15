@@ -54,6 +54,8 @@ def run_command(args: dict, ctx: Context) -> str:
     if len(command) > MAX_COMMAND_CHARS:
         raise ToolError(f"command longer than {MAX_COMMAND_CHARS} characters")
     kind = classify(command)
+    if kind == "low" and "web" in ctx.flags:  # after web content, changes need the owner (prompt injection)
+        kind = "ask"
     if kind == "ask":
         if ctx.approve is None:
             raise ToolError("no owner available to approve commands here")

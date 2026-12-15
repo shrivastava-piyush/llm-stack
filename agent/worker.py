@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import signal
 import sqlite3
 import sys
@@ -23,6 +24,11 @@ from tools import escalate
 from tools.base import FinalAnswer
 from tools.base import Context
 from tools.registry import job_tools
+
+
+NO_ACCESS = re.compile(r"\b(?:don'?t|do not|doesn'?t|cannot|can'?t|unable to)\b[^.\n]{0,40}"
+                       r"\b(?:access|connect|browse|look up)\b[^.\n]{0,40}"
+                       r"\b(?:real[- ]?time|internet|web|live|current|up[- ]to[- ]date)", re.I)
 
 
 def claude_takeover(failed: AgentResult, ctx: Context) -> AgentResult:
@@ -58,6 +64,9 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
             logging.warning(f"Job {job.id} failed: {e}")
             return
         r = AgentResult(False, f"repeated malformed tool calls ({e})"[:300], 0, 0, [])
+    if r.ok and NO_ACCESS.search(r.answer):  # "I can't look that up" is a failure, not an answer
+        r = AgentResult(False, f"answered that it had no access: {r.answer[:150]}", r.steps, r.tool_calls,
+                        r.messages)
     if not r.ok:  # routing rule (owner decision): the local agent failed -> Claude takes the task over
         save_transcript(r, ctx, name="transcript-local.json")
         r = claude_takeover(r, ctx)
