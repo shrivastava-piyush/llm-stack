@@ -19,6 +19,7 @@ import agent.backends as backends
 import agent.audit as audit
 import agent.jobs as jobs
 from agent import approvals
+from agent.claude_cli import claude_bin
 from agent.loop import BAD_CALL, TOOL_SYSTEM, AgentResult, run_agent, save_transcript
 from tools import escalate
 from tools.base import FinalAnswer
@@ -148,6 +149,8 @@ def run_forever(
         jobs.init(con)
         if n := jobs.requeue_orphans(con, backend.name):
             logging.info(f"requeued {n} job(s) cut off by the last restart")
+        if not Path(claude_bin()).is_file():  # say it loudly: hand-offs would silently fall back to the GPU
+            logging.error("claude CLI not found (set LLM_CLAUDE_BIN): Claude hand-offs will not work")
         last_requeue = 0.0
         while not stop.is_set():
             now = time.time()

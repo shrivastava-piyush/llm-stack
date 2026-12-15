@@ -8,11 +8,22 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 MODEL = os.environ.get("LLM_CLAUDE_MODEL", "sonnet")
+
+
+def claude_bin() -> str:
+    """The claude CLI by absolute path: systemd services do not have ~/.local/bin on PATH (that is why the
+    hand-off silently never ran from the worker until 2026-12-15)."""
+    found = os.environ.get("LLM_CLAUDE_BIN") or shutil.which("claude")
+    if found:
+        return found
+    local = Path.home() / ".local/bin/claude"
+    return str(local) if local.exists() else "claude"
 TIMEOUT_S = 1800.0  # estimate: a planned task with several local hand-offs
 
 
@@ -31,7 +42,7 @@ class ClaudeResult:
 def build_command(prompt: str, mcp_config: Path | None, allowed_tools: tuple[str, ...] = (),
                   system: str = "", model: str = MODEL, builtin: tuple[str, ...] = ()) -> list[str]:
     """`builtin`: Claude Code's own tools to enable (e.g. WebSearch, WebFetch); none by default."""
-    cmd = ["claude", "-p", prompt, "--output-format", "json", "--model", model, "--tools", ",".join(builtin),
+    cmd = [claude_bin(), "-p", prompt, "--output-format", "json", "--model", model, "--tools", ",".join(builtin),
            "--strict-mcp-config", "--no-session-persistence"]
     if mcp_config is not None:
         cmd += ["--mcp-config", str(mcp_config)]

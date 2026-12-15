@@ -15,7 +15,7 @@ OK = ClaudeResult(True, "Plan done: answer 42.", 0.05, 1000, 200, 3, 12.0)
 
 def test_build_and_parse():
     cmd = build_command("do x", None, ("mcp__a__b",), "be brief", model="sonnet")
-    assert cmd[:3] == ["claude", "-p", "do x"] and cmd[cmd.index("--tools") + 1] == ""
+    assert cmd[0].endswith("claude") and cmd[1:3] == ["-p", "do x"] and cmd[cmd.index("--tools") + 1] == ""
     assert "--strict-mcp-config" in cmd and cmd[cmd.index("--allowedTools") + 1] == "mcp__a__b"
     r = parse_result(json.dumps({"result": "pong", "is_error": False, "num_turns": 1, "duration_ms": 595,
                                  "total_cost_usd": 0.01, "usage": {"input_tokens": 2, "cache_read_input_tokens": 648,
