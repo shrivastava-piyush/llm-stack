@@ -24,7 +24,7 @@ from nio.api import RoomPreset, RoomVisibility
 from agent import approvals, audit, jobs
 from agent.backends import default_backends
 from agent.mcp_server import status as model_status
-from chat import commands
+from chat import commands, memory
 
 HOMESERVER = os.environ.get("LLM_MATRIX_URL", "http://127.0.0.1:8008")
 DIR = Path.home() / "llm-data/matrix"
@@ -69,6 +69,16 @@ class Bot:
         self.con = sqlite3.connect(db)
         commands.init(self.con)
         self.state = read_json(DIR / "state.json")
+        self.state.setdefault("rooms", [])
+
+    def is_chat(self, room_id: str) -> bool:
+        """The owner's chats with the bot: the first one plus every one made with 'new' or by invitation."""
+        return room_id == self.state.get("room_id") or room_id in self.state["rooms"]
+
+    def add_chat(self, room_id: str) -> None:
+        if not self.is_chat(room_id):
+            self.state["rooms"].append(room_id)
+            write_private(DIR / "state.json", self.state)
 
     async def login(self) -> None:
         s = read_json(DIR / "session.json")
@@ -98,22 +108,34 @@ class Bot:
         c = jobs.counts(self.con)
         return text + "\njobs: " + (", ".join(f"{k} {v}" for k, v in sorted(c.items())) or "none")
 
+    async def new_chat(self, name: str, event: RoomMessageText, room: MatrixRoom) -> None:
+        r = await self.client.room_create(visibility=RoomVisibility.private, is_direct=True, invite=[self.owner],
+                                          preset=RoomPreset.trusted_private_chat, name=name)
+        if isinstance(r, RoomCreateResponse):
+            self.add_chat(r.room_id)
+            text = f"New chat '{name}' created: accept the invitation to open it."
+        else:
+            text = f"could not create the chat: {getattr(r, 'message', r)}"
+        await self.client.room_send(room.room_id, "m.room.message", direct_reply(event.event_id, text))
+
     async def on_message(self, room: MatrixRoom, event: RoomMessageText) -> None:
-        if event.sender != self.owner or room.room_id != self.state.get("room_id"):
+        if event.sender != self.owner or not self.is_chat(room.room_id):
             return
         backends = default_backends()
         states = dict(zip(backends, await asyncio.gather(
             *(asyncio.to_thread(b.health) for b in backends.values()))))  # off the event loop
         out = commands.handle(self.con, event.body, room.room_id, event.event_id, self.status_text,
                               health=lambda agent: states.get(agent, "unknown"))
-        if out.quiet:  # chat: show "typing" until the answer is posted
+        if out.new_room:
+            await self.new_chat(out.new_room, event, room)
+        elif out.quiet:  # chat: show "typing" until the answer is posted
             await self.client.room_typing(room.room_id, True, timeout=120_000)
         else:
             await self.client.room_send(room.room_id, "m.room.message", thread_reply(event.event_id, out.text))
 
     async def on_media(self, room: MatrixRoom, event: RoomMessageMedia) -> None:
         """A photo or file from the owner: save it; the next message can use it."""
-        if event.sender != self.owner or room.room_id != self.state.get("room_id"):
+        if event.sender != self.owner or not self.is_chat(room.room_id):
             return
         content = event.source.get("content", {})
         name = safe_name(content.get("filename") or event.body)
@@ -134,11 +156,14 @@ class Bot:
     async def on_invite(self, room: MatrixRoom, event: InviteMemberEvent) -> None:
         if event.sender == self.owner and event.state_key == self.me["user_id"]:
             await self.client.join(room.room_id)
+            self.add_chat(room.room_id)  # a chat the owner made: its own project
 
     async def report_finished(self) -> None:
         while True:
+            memory.maintain(self.con)  # keep each chat's notes up to date (CPU model)
             for a in approvals.pending_unannounced(self.con):
-                r = await self.client.room_send(self.state["room_id"], "m.room.message",
+                room = commands.job_room(self.con, a.job_id) or self.state["room_id"]
+                r = await self.client.room_send(room, "m.room.message",
                                                 {"msgtype": "m.text", "body": commands.approval_prompt(a)})
                 if getattr(r, "event_id", None):
                     approvals.mark_announced(self.con, a.id)
@@ -155,6 +180,13 @@ class Bot:
         await self.login()
         room = await self.ensure_room()
         await self.client.sync(timeout=0, full_state=True)  # skip history: callbacks only see new events
+        for rid, r in self.client.rooms.items():  # chats the owner shares with the bot (only the owner can invite)
+            if self.owner in r.users:
+                self.add_chat(rid)
+        for rid, r in self.client.invited_rooms.items():  # invitations sent while the bot was down
+            if self.owner in r.users or r.inviter == self.owner:
+                await self.client.join(rid)
+                self.add_chat(rid)
         self.client.add_event_callback(self.on_message, RoomMessageText)
         self.client.add_event_callback(self.on_media, RoomMessageMedia)
         self.client.add_event_callback(self.on_invite, InviteMemberEvent)

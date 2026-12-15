@@ -33,11 +33,13 @@ CREATE TABLE IF NOT EXISTS jobs (
     attempts    INTEGER NOT NULL DEFAULT 0,
     parent_id   INTEGER,
     depth       INTEGER NOT NULL DEFAULT 0,
-    tools       INTEGER NOT NULL DEFAULT 0
+    tools       INTEGER NOT NULL DEFAULT 0,
+    workspace   TEXT
 );
 """
 # columns added after the first release: name -> DDL, applied by init() to older databases
-MIGRATIONS: dict[str, str] = {"tools": "ALTER TABLE jobs ADD COLUMN tools INTEGER NOT NULL DEFAULT 0"}
+MIGRATIONS: dict[str, str] = {"tools": "ALTER TABLE jobs ADD COLUMN tools INTEGER NOT NULL DEFAULT 0",
+                               "workspace": "ALTER TABLE jobs ADD COLUMN workspace TEXT"}
 
 # Index to speed up common queries
 INDEX: str = """
@@ -70,29 +72,12 @@ class Job:
     parent_id: int | None
     depth: int
     tools: bool = False  # run with the tool loop in a workspace
+    workspace: str | None = None  # shared folder (a chat's project folder); None = the job's own folder
 
     @staticmethod
-    def from_row(row: sqlite3.Row | tuple) -> "Job":
-        """Create a :class:`Job` from a SQLite row or tuple."""
-        if isinstance(row, sqlite3.Row):
-            return Job(
-                id=row["id"],
-                created=row["created"],
-                updated=row["updated"],
-                agent=row["agent"],
-                status=row["status"],
-                prompt=row["prompt"],
-                system=row["system"],
-                max_tokens=row["max_tokens"],
-                result=row["result"],
-                error=row["error"],
-                attempts=row["attempts"],
-                parent_id=row["parent_id"],
-                depth=row["depth"],
-                tools=bool(row["tools"]),
-            )
-        # Assume tuple order matches table definition
-        return Job(*row[:-1], tools=bool(row[-1]))
+    def from_row(row: dict) -> "Job":
+        """Create a :class:`Job` from a column-name -> value mapping."""
+        return Job(**{**row, "tools": bool(row["tools"])})
 
 
 # --------------------------------------------------------------------------- #
@@ -118,9 +103,9 @@ def init(con: sqlite3.Connection) -> None:
     con.commit()
 
 
-def workspace(job_id: int, root: Path | None = None) -> Path:
-    """The job's own folder (inputs, outputs, transcript)."""
-    return (root or WORKSPACES) / str(job_id)
+def workspace(job_id: int, root: Path | None = None, shared: str | None = None) -> Path:
+    """The job's folder: its shared project folder if it has one, else its own (inputs, outputs, transcript)."""
+    return Path(shared) if shared else (root or WORKSPACES) / str(job_id)
 
 
 def submit(
@@ -133,6 +118,7 @@ def submit(
     tools: bool = False,
     files: tuple[Path, ...] = (),
     workspaces: Path | None = None,
+    shared_workspace: Path | None = None,
 ) -> int:
     """
     Insert a new job into the queue.
@@ -160,8 +146,8 @@ def submit(
         """
         INSERT INTO jobs
         (created, updated, agent, status, prompt, system, max_tokens,
-         parent_id, depth, tools)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         parent_id, depth, tools, workspace)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             now,
@@ -174,10 +160,11 @@ def submit(
             parent_id,
             depth,
             int(tools),
+            str(shared_workspace) if shared_workspace else None,
         ),
     )
     job_id = cur.lastrowid
-    ws = workspace(job_id, workspaces)
+    ws = workspace(job_id, workspaces, str(shared_workspace) if shared_workspace else None)
     try:
         if files:
             if len({Path(f).name for f in files}) != len(files):
@@ -187,7 +174,7 @@ def submit(
                 shutil.copy2(f, ws / Path(f).name)
     except BaseException:
         con.rollback()
-        if files:  # the id is reused after a rollback: leave no half-made workspace behind
+        if files and not shared_workspace:  # the id is reused after a rollback: no half-made folder
             shutil.rmtree(ws, ignore_errors=True)
         raise
     con.commit()
@@ -196,11 +183,9 @@ def submit(
 
 def get(con: sqlite3.Connection, job_id: int) -> Job | None:
     """Return the job with the given id, or ``None`` if it does not exist."""
-    cur = con.execute(
-        "SELECT * FROM jobs WHERE id = ?", (job_id,)
-    )
+    cur = con.execute("SELECT * FROM jobs WHERE id = ?", (job_id,))
     row = cur.fetchone()
-    return Job.from_row(row) if row else None
+    return Job.from_row(dict(zip([d[0] for d in cur.description], row))) if row else None
 
 
 def claim(con: sqlite3.Connection, agent: str) -> Job | None:

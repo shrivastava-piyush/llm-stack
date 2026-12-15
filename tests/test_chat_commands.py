@@ -116,7 +116,8 @@ def test_yes_no_settle_pending_approvals_only(con):
 
 
 def test_files_go_with_the_next_message(con, tmp_path, monkeypatch):
-    monkeypatch.setattr(jobs, "WORKSPACES", tmp_path / "ws")
+    from chat import memory
+    monkeypatch.setattr(memory, "ROOMS", tmp_path / "rooms")
     photo = tmp_path / "inbox" / "photo.jpg"
     photo.parent.mkdir()
     photo.write_bytes(b"jpg")
@@ -124,7 +125,8 @@ def test_files_go_with_the_next_message(con, tmp_path, monkeypatch):
     out = h(con, "what is in this picture?", now=1100.0)
     job = jobs.get(con, out.job_id)
     assert job.prompt.endswith("(The owner sent these files; they are in your workspace: photo.jpg)")
-    assert (tmp_path / "ws" / str(out.job_id) / "photo.jpg").read_bytes() == b"jpg"
+    assert (memory.room_folder("!room") / "photo.jpg").read_bytes() == b"jpg"  # the chat's project folder
+    assert job.workspace == str(memory.room_folder("!room"))
     assert "photo.jpg" not in jobs.get(con, h(con, "thanks", now=1200.0).job_id).prompt  # used once
 
 
@@ -137,6 +139,21 @@ def test_old_files_are_not_attached(con, tmp_path):
 
 def test_yes_all(con):
     from agent import approvals
+    con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded) VALUES (3, '!room', '$e', 0, 0)")
     approvals.request(con, 3, "rm ~/a.log", "space")
     assert h(con, "yes all").text == "Approved, running: rm ~/a.log (and the rest of this job)"
     assert approvals._get(con, approvals.request(con, 3, "rm ~/b.log", "space")).status == "approved"
+
+
+def test_yes_only_answers_this_chats_requests(con):
+    from agent import approvals
+    con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded) VALUES (7, '!other', '$e', 0, 0)")
+    a = approvals.request(con, 7, "rm ~/x", "r")
+    assert h(con, "yes").quiet  # no request in this chat: "yes" is just a message
+    assert approvals._get(con, a).status == "pending"
+    assert c.job_room(con, 7) == "!other" and c.job_room(con, 99) is None
+
+
+def test_new_chat_command(con):
+    assert h(con, "new Tax 2026").new_room == "Tax 2026"
+    assert h(con, "new").text == "usage: new <name>"

@@ -39,7 +39,7 @@ def describe(job: jobs.Job, workspaces: Path | None = None) -> str:
              f"attempts {job.attempts}, {age / 60:.0f} min old",
              f"prompt: {job.prompt[:200]}"]
     if job.tools:
-        lines.append(f"workspace: {jobs.workspace(job.id, workspaces)}")
+        lines.append(f"workspace: {jobs.workspace(job.id, workspaces, job.workspace)}")
     if job.result:
         lines += ["", job.result]
     if job.error:

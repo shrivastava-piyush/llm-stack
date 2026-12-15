@@ -103,10 +103,13 @@ def has_pending(con: sqlite3.Connection) -> bool:
     return con.execute("SELECT 1 FROM approvals WHERE status = 'pending' LIMIT 1").fetchone() is not None
 
 
-def decide_oldest(con: sqlite3.Connection, approve: bool, rest_of_job: bool = False) -> Approval | None:
-    """Settle the oldest pending request (the one the owner saw first). `rest_of_job` ("yes all"):
-    also approve the job's other pending requests and every later one."""
-    row = con.execute("SELECT id, job_id FROM approvals WHERE status = 'pending' ORDER BY id LIMIT 1").fetchone()
+def decide_oldest(con: sqlite3.Connection, approve: bool, rest_of_job: bool = False,
+                  job_ids: list[int] | None = None) -> Approval | None:
+    """Settle the oldest pending request (the one the owner saw first), among `job_ids` if given (one chat's
+    jobs). `rest_of_job` ("yes all"): also approve the job's other pending requests and every later one."""
+    scope = "" if job_ids is None else f" AND job_id IN ({','.join('?' * len(job_ids)) or 'NULL'})"
+    row = con.execute(f"SELECT id, job_id FROM approvals WHERE status = 'pending'{scope} ORDER BY id LIMIT 1",
+                      job_ids or ()).fetchone()
     if row is None:
         return None
     if approve and rest_of_job:

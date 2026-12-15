@@ -157,6 +157,11 @@
   Next (routing checks without the owner): CPU checker reviews each answer after it is sent; daily routing
   report (routes, fallbacks, failures, latency, checker flags) and alerts only on anomalies; a fixed routing test
   set run on every rule change; Claude as a route in step 5 (usage guard).
+- 2026-12-14: multiple chats = projects (owner decision). Each chat: own history, running notes (CPU model
+  folds turns older than the last 8 into a summary, chat/memory.py), own folder (~/llm-data/rooms/<hash>),
+  own approvals ("yes" only answers that chat's requests). No session is kept alive: every message is a
+  fresh agent run rebuilt from the chat's notes + recent turns + folder, so chats resume after any gap.
+  New chat: "new <name>" or create a room in Element and invite the bot.
 - 2026-12-14: fresh chat room (old one had heart emoji in its history); owner display name "owner".
 - 2026-12-14: Tuwunel: config passed via TUWUNEL_CONFIG so the image health check passes (was "unhealthy" with a
   working server); `new_user_displayname_suffix = ""` (the default added a heart emoji to account names).

@@ -17,14 +17,16 @@ from dataclasses import dataclass
 
 from agent import approvals, jobs
 from agent.front import FRONT_SYSTEM, route
+from chat import memory
 
 HELP = """Just type: the assistant picks the right model and tools itself.
+Each chat is its own project (history, notes, files). Start another one with: new <name>
 Commands:
+  new <name>     start a new chat (project)
   status         local models and today's use
   jobs           recent jobs
   cancel <id>    cancel a queued or running job"""
 
-CHAT_HISTORY_TURNS = 4
 
 NOT_YET = {"review", "power"}  # planned commands (§8), not built yet
 MAX_REPLY_CHARS = 30_000       # Matrix events are limited to 64 KiB
@@ -60,6 +62,7 @@ class Outgoing:
     text: str
     job_id: int | None = None    # set when the message created a job
     quiet: bool = False          # nothing to send now (chat: the answer comes when the job ends)
+    new_room: str | None = None  # the bot should create a chat with this name
 
 
 YES, NO = {"yes", "y", "approve"}, {"no", "n", "deny"}  # not "ok": the owner says it in passing
@@ -69,6 +72,7 @@ YES_ALL = {"yes all", "yes to all", "approve all"}       # approve the rest of t
 def init(con: sqlite3.Connection) -> None:
     jobs.init(con)
     approvals.init(con)
+    memory.init(con)
     con.execute(FILES_SCHEMA)
     con.execute(SCHEMA)
     have = {row[1] for row in con.execute("PRAGMA table_info(chat_jobs)")}
@@ -80,18 +84,6 @@ def init(con: sqlite3.Connection) -> None:
 
 def recent_message_count(con: sqlite3.Connection, now: float, window_s: float) -> int:
     return con.execute("SELECT COUNT(*) FROM chat_jobs WHERE created >= ?", (now - window_s,)).fetchone()[0]
-
-
-def chat_prompt(con: sqlite3.Connection, room_id: str, text: str) -> str:
-    """The new message, preceded by the last few finished chat turns in this room."""
-    rows = con.execute(
-        "SELECT c.user_text, j.result FROM chat_jobs c JOIN jobs j ON j.id = c.job_id WHERE c.room_id = ?"
-        " AND c.threaded = 0 AND j.status = 'done' ORDER BY c.job_id DESC LIMIT ?",
-        (room_id, CHAT_HISTORY_TURNS)).fetchall()
-    if not rows:
-        return text
-    turns = "\n\n".join(f"Owner: {u}\nAssistant: {r}" for u, r in reversed(rows))
-    return f"Recent conversation:\n\n{turns}\n\nOwner: {text}"
 
 
 def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
@@ -113,25 +105,32 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
         return Outgoing(f"job {arg[0]} cancelled" if jobs.cancel(con, int(arg[0]))
                         else f"job {arg[0]}: nothing to cancel")
     answer = msg.lower().rstrip(".!")
-    if answer in YES | NO | YES_ALL and approvals.has_pending(con):
-        a = approvals.decide_oldest(con, answer in YES | YES_ALL, rest_of_job=answer in YES_ALL)
+    room_jobs = [j for (j,) in con.execute("SELECT job_id FROM chat_jobs WHERE room_id = ?", (room_id,))]
+    a = (approvals.decide_oldest(con, answer in YES | YES_ALL, rest_of_job=answer in YES_ALL, job_ids=room_jobs)
+         if answer in YES | NO | YES_ALL else None)  # only this chat's requests
+    if a is not None:
         extra = " (and the rest of this job)" if answer in YES_ALL and a.status == "approved" else ""
         return Outgoing(f"{'Approved, running' if a.status == 'approved' else 'Denied, not running'}: "
                         f"{a.command}{extra}")
+    if word == "new":
+        name = msg.split(maxsplit=1)[1].strip()[:60] if len(msg.split(maxsplit=1)) > 1 else ""
+        return Outgoing("usage: new <name>") if not name else Outgoing("", new_room=name)
     if word in NOT_YET:
         return Outgoing(f"'{word}' is planned but not built yet")
     limit, window = CHAT_RATE_LIMIT
     if recent_message_count(con, now, window) >= limit:
         return Outgoing(f"rate limit: at most {limit} messages per {window / 60:.0f} minutes")
-    prompt = chat_prompt(con, room_id, msg)
+    prompt = memory.prompt(con, room_id, msg)
     files = pending_files(con, room_id, now)
     if files:
         prompt += "\n\n(The owner sent these files; they are in your workspace: " + \
             ", ".join(p.name for _, p in files) + ")"
     r = route(len(prompt), health)
     try:
+        folder = memory.room_folder(room_id)
+        folder.mkdir(parents=True, exist_ok=True)
         job_id = jobs.submit(con, r.agent, prompt, system=FRONT_SYSTEM, tools=True,
-                             files=tuple(p for _, p in files))
+                             files=tuple(p for _, p in files), shared_workspace=folder)
     except (OSError, ValueError) as e:
         return Outgoing(f"could not attach the files: {e}")
     con.executemany("UPDATE chat_files SET job_id = ? WHERE id = ?", [(job_id, i) for i, _ in files])
@@ -194,6 +193,12 @@ def finished(con: sqlite3.Connection) -> list[Finished]:
             text = f"job {job_id} {job.status}" + (f": {job.error}" if job.error else "")
         out.append(Finished(job_id, room_id, event_id, text, bool(threaded)))
     return out
+
+
+def job_room(con: sqlite3.Connection, job_id: int) -> str | None:
+    """The chat a job came from (approval requests go back there)."""
+    row = con.execute("SELECT room_id FROM chat_jobs WHERE job_id = ?", (job_id,)).fetchone()
+    return row[0] if row else None
 
 
 def mark_notified(con: sqlite3.Connection, job_id: int) -> None:
