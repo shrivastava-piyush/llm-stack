@@ -1,0 +1,40 @@
+"""Front agent: the one entry point for the owner's messages. The owner never picks a model.
+
+Routing happens when a message arrives, from model health and input size (agent/routing.py):
+- GPU agent healthy            -> GPU (the strongest local model; it decides itself whether to use tools)
+- GPU down/loading, short input -> CPU agent (fallback; it can use the same tools)
+- otherwise                    -> waits for the GPU (long inputs never go to the CPU agent)
+Claude as a third route comes with build step 5 (usage guard). Every decision is logged with its reason,
+so the routing can be checked from the logs without the owner looking at each message.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from agent.routing import CPU_MAX_INPUT_TOKENS, estimate_tokens
+
+FRONT_SYSTEM = (
+    "You are the owner's private assistant, running locally on their PC. This is a phone chat: answer "
+    "briefly and plainly unless asked for detail. You have tools: use the python tool for every calculation "
+    "or data question (never do arithmetic in your head), and the file tools for files in your workspace. "
+    "For simple conversation, just answer without tools. If you cannot do something, say so plainly.")
+
+
+@dataclass(frozen=True)
+class Route:
+    agent: str   # 'gpu' or 'cpu' (job queue name)
+    reason: str  # short, for the routing log
+
+
+def route(input_chars: int, health: Callable[[str], str]) -> Route:
+    """`health(agent)` -> 'ok', 'loading', 'down', ... (agent.backends.Backend.health)."""
+    gpu = health("gpu")
+    if gpu == "ok":
+        return Route("gpu", "default")
+    if estimate_tokens(input_chars) > CPU_MAX_INPUT_TOKENS:
+        return Route("gpu", f"gpu {gpu}; input too long for cpu, waits for gpu")
+    cpu = health("cpu")
+    if cpu == "ok":
+        return Route("cpu", f"gpu {gpu}; cpu fallback")
+    return Route("gpu", f"gpu {gpu}, cpu {cpu}; waits for gpu")

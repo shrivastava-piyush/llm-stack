@@ -3,7 +3,11 @@ import sqlite3
 import pytest
 
 from agent import jobs
+from agent.front import FRONT_SYSTEM, Route, route
+from agent.routing import CPU_MAX_INPUT_TOKENS
 from chat import commands as c
+
+UP = {"gpu": "ok", "cpu": "ok"}
 
 
 @pytest.fixture
@@ -13,8 +17,8 @@ def con():
     return con
 
 
-def h(con, text, now=1000.0):
-    return c.handle(con, text, "!room", "$ev", status=lambda: "gpu: ok", now=now)
+def h(con, text, now=1000.0, states=UP):
+    return c.handle(con, text, "!room", "$ev", status=lambda: "gpu: ok", health=states.get, now=now)
 
 
 def test_help_status_and_not_yet(con):
@@ -23,14 +27,29 @@ def test_help_status_and_not_yet(con):
     assert "not built yet" in h(con, "power quiet").text
 
 
-def test_plain_text_is_quiet_chat_and_prefixes_are_threaded_jobs(con):
+def test_every_message_goes_to_the_front_agent(con):
     out = h(con, "hi")
-    assert out.quiet and out.text == "" and jobs.get(con, out.job_id).system == c.CHAT_SYSTEM
-    job = h(con, "job: summarize the logs")
-    assert not job.quiet and "GPU" in job.text and jobs.get(con, job.job_id).prompt == "summarize the logs"
-    assert jobs.get(con, h(con, "cpu: classify this").job_id).agent == "cpu"
-    assert jobs.get(con, h(con, "local: draft a test").job_id).prompt == "draft a test"
-    assert h(con, "cpu:   ").text == "empty task"
+    job = jobs.get(con, out.job_id)
+    assert out.quiet and out.text == "" and (job.agent, job.system, job.tools) == ("gpu", FRONT_SYSTEM, True)
+    out = h(con, "job: old prefix is just text now")
+    assert out.quiet and jobs.get(con, out.job_id).prompt == "job: old prefix is just text now"
+    row = con.execute("SELECT route, route_reason FROM chat_jobs WHERE job_id = ?", (out.job_id,)).fetchone()
+    assert row == ("gpu", "default")
+
+
+def test_gpu_down_falls_back_to_cpu_and_logs_why(con):
+    out = h(con, "hi", states={"gpu": "loading", "cpu": "ok"})
+    assert jobs.get(con, out.job_id).agent == "cpu"
+    assert con.execute("SELECT route_reason FROM chat_jobs").fetchone() == ("gpu loading; cpu fallback",)
+
+
+def test_route_rules():
+    long_chars = 4 * CPU_MAX_INPUT_TOKENS + 1
+    assert route(10, UP.get) == Route("gpu", "default")
+    assert route(10, {"gpu": "down", "cpu": "ok"}.get) == Route("cpu", "gpu down; cpu fallback")
+    assert route(long_chars, {"gpu": "down", "cpu": "ok"}.get) == \
+        Route("gpu", "gpu down; input too long for cpu, waits for gpu")
+    assert route(10, {"gpu": "down", "cpu": "down"}.get) == Route("gpu", "gpu down, cpu down; waits for gpu")
 
 
 def test_chat_carries_recent_turns(con):
@@ -47,30 +66,30 @@ def test_init_migrates_old_table():
     con.execute("CREATE TABLE chat_jobs (job_id INTEGER PRIMARY KEY, room_id TEXT NOT NULL, event_id TEXT NOT NULL,"
                 " created REAL NOT NULL, notified INTEGER NOT NULL DEFAULT 0)")
     c.init(con)
-    assert {r[1] for r in con.execute("PRAGMA table_info(chat_jobs)")} >= {"threaded", "user_text"}
+    assert {r[1] for r in con.execute("PRAGMA table_info(chat_jobs)")} >= {"threaded", "user_text", "route",
+                                                                           "route_reason"}
 
 
 def test_jobs_and_cancel(con):
     assert h(con, "jobs").text == "no jobs yet"
-    h(con, "job: task one")
-    assert "1  gpu  queued  task one" in h(con, "jobs").text
+    h(con, "task one")
+    assert "1  gpu  queued  " in h(con, "jobs").text
     assert h(con, "cancel 1").text == "job 1 cancelled"
     assert h(con, "cancel 1").text == "job 1: nothing to cancel"
     assert h(con, "cancel x").text.startswith("usage")
 
 
 def test_rate_limit(con):
-    limit, window = c.RATE_LIMIT
+    limit, window = c.CHAT_RATE_LIMIT
     for i in range(limit):
-        assert h(con, f"job: t{i}", now=1000.0).job_id is not None
-    assert h(con, "job: one more", now=1000.0).text.startswith("rate limit")
-    assert h(con, "chat still works", now=1000.0).quiet  # chat has its own, larger limit
-    assert h(con, "job: later", now=1000.0 + window + 1).job_id is not None
+        assert h(con, f"t{i}", now=1000.0).job_id is not None
+    assert h(con, "one more", now=1000.0).text.startswith("rate limit")
+    assert h(con, "later", now=1000.0 + window + 1).job_id is not None
 
 
 def test_finished_reports_once_and_truncates(con):
-    a = h(con, "job: a").job_id
-    b = h(con, "b").job_id  # chat
+    a = h(con, "a").job_id
+    b = h(con, "b").job_id
     assert c.finished(con) == []
     jobs.claim(con, "gpu")
     jobs.finish(con, a, "x" * (c.MAX_REPLY_CHARS + 5))
@@ -78,7 +97,7 @@ def test_finished_reports_once_and_truncates(con):
     done = c.finished(con)
     assert [f.job_id for f in done] == [a, b]
     assert done[0].text.endswith("characters]") and done[0].event_id == "$ev"
-    assert done[0].threaded and not done[1].threaded
+    assert not done[0].threaded and not done[1].threaded
     assert done[1].text == f"job {b} cancelled"
     c.mark_notified(con, a)
     assert [f.job_id for f in c.finished(con)] == [b]

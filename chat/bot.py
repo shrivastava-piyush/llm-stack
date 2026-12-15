@@ -92,7 +92,11 @@ class Bot:
     async def on_message(self, room: MatrixRoom, event: RoomMessageText) -> None:
         if event.sender != self.owner or room.room_id != self.state.get("room_id"):
             return
-        out = commands.handle(self.con, event.body, room.room_id, event.event_id, self.status_text)
+        backends = default_backends()
+        states = dict(zip(backends, await asyncio.gather(
+            *(asyncio.to_thread(b.health) for b in backends.values()))))  # off the event loop
+        out = commands.handle(self.con, event.body, room.room_id, event.event_id, self.status_text,
+                              health=lambda agent: states.get(agent, "unknown"))
         if out.quiet:  # chat: show "typing" until the answer is posted
             await self.client.room_typing(room.room_id, True, timeout=120_000)
         else:

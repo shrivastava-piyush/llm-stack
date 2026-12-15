@@ -150,6 +150,16 @@
   worker service -> sandbox: CAGR 15.76, max drawdown 12.50, volatility 13.03, all exact, 3 steps (read, python,
   answer). Next: slice 2 = hub (schedules, timeouts, GPU lease, retry policy); chat `job:` with tools.
 
+- 2026-12-14: owner decision: one front agent, no model choice in chat ("I just want the answer"); the routing
+  must be checked automatically, not by the owner. Done: `agent/front.py` routes every message (GPU healthy ->
+  GPU; GPU down + short input -> CPU; else wait for GPU), every chat message is a tool job, route + reason logged in
+  `chat_jobs`; `job:`/`cpu:` prefixes removed. Live: compound-interest question -> GPU, 1 python call, exact, 9 s.
+  Next (routing checks without the owner): CPU checker reviews each answer after it is sent; daily routing
+  report (routes, fallbacks, failures, latency, checker flags) and alerts only on anomalies; a fixed routing test
+  set run on every rule change; Claude as a route in step 5 (usage guard).
+- 2026-12-14: Tuwunel: config passed via TUWUNEL_CONFIG so the image health check passes (was "unhealthy" with a
+  working server); `new_user_displayname_suffix = ""` (the default added a heart emoji to account names).
+
 ### Blocked on user
 
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).

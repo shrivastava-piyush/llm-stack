@@ -2,10 +2,10 @@
 
 Messages from the owner:
   help | status | jobs | cancel <id>
-  job: <task> | local: <task> | cpu: <task>   background job: "queued" notice, answer in a thread
-  anything else                               chat with the GPU model: direct reply, recent turns as context
-Both kinds run through the job queue (one audited path) and are tracked in `chat_jobs` (same SQLite file),
-so the bot can answer when they finish, even after a restart.
+  anything else: goes to the front agent (agent/front.py), which picks the model itself; direct reply,
+  recent turns as context, tools available. The owner never chooses a model.
+Messages run through the job queue (one audited path) and are tracked in `chat_jobs` (same SQLite file),
+with the route and its reason, so the bot can answer after a restart and the routing can be checked.
 """
 from __future__ import annotations
 
@@ -15,23 +15,19 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from agent import jobs
+from agent.front import FRONT_SYSTEM, route
 
-HELP = """Just type to chat with the local GPU model.
+HELP = """Just type: the assistant picks the right model and tools itself.
 Commands:
-  job: <task>    longer task in the background; the answer comes in a thread
-  cpu: <task>    background task on the small CPU model
   status         local models and today's use
   jobs           recent jobs
   cancel <id>    cancel a queued or running job"""
 
-CHAT_SYSTEM = ("You are the owner's private assistant, running locally on their PC (llm-stack). "
-               "This is a phone chat: answer briefly and plainly unless asked for detail.")
 CHAT_HISTORY_TURNS = 4
 
 NOT_YET = {"review", "power"}  # planned commands (§8), not built yet
 MAX_REPLY_CHARS = 30_000       # Matrix events are limited to 64 KiB
-RATE_LIMIT = (10, 600.0)       # background jobs: at most 10 per 10 minutes
-CHAT_RATE_LIMIT = (30, 600.0)  # chat messages: at most 30 per 10 minutes
+CHAT_RATE_LIMIT = (30, 600.0)  # messages: at most 30 per 10 minutes
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS chat_jobs (
@@ -41,9 +37,12 @@ CREATE TABLE IF NOT EXISTS chat_jobs (
     created REAL NOT NULL,
     notified INTEGER NOT NULL DEFAULT 0,
     threaded INTEGER NOT NULL DEFAULT 1,  -- 1: background job (thread answer), 0: chat (direct reply)
-    user_text TEXT                         -- the owner's message as typed (chat history)
+    user_text TEXT,                        -- the owner's message as typed (chat history)
+    route TEXT,                            -- agent the front router chose
+    route_reason TEXT                      -- why (agent/front.py)
 )"""
-COLUMNS = {"threaded": "INTEGER NOT NULL DEFAULT 1", "user_text": "TEXT"}  # added after the first version
+COLUMNS = {"threaded": "INTEGER NOT NULL DEFAULT 1", "user_text": "TEXT",  # added after the first version
+           "route": "TEXT", "route_reason": "TEXT"}
 
 
 @dataclass(frozen=True)
@@ -63,9 +62,8 @@ def init(con: sqlite3.Connection) -> None:
     con.commit()
 
 
-def recent_job_count(con: sqlite3.Connection, now: float, window_s: float, threaded: bool = True) -> int:
-    return con.execute("SELECT COUNT(*) FROM chat_jobs WHERE created >= ? AND threaded = ?",
-                       (now - window_s, int(threaded))).fetchone()[0]
+def recent_message_count(con: sqlite3.Connection, now: float, window_s: float) -> int:
+    return con.execute("SELECT COUNT(*) FROM chat_jobs WHERE created >= ?", (now - window_s,)).fetchone()[0]
 
 
 def chat_prompt(con: sqlite3.Connection, room_id: str, text: str) -> str:
@@ -81,8 +79,8 @@ def chat_prompt(con: sqlite3.Connection, room_id: str, text: str) -> str:
 
 
 def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
-           status: Callable[[], str], now: float | None = None) -> Outgoing:
-    """Reply to one owner message; may queue a job (tracked for the thread answer)."""
+           status: Callable[[], str], health: Callable[[str], str], now: float | None = None) -> Outgoing:
+    """Reply to one owner message: a command, or a front-agent job (answered when it ends)."""
     now = time.time() if now is None else now
     msg = text.strip()
     word = msg.split(maxsplit=1)[0].lower() if msg else ""
@@ -100,25 +98,16 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
                         else f"job {arg[0]}: nothing to cancel")
     if word in NOT_YET:
         return Outgoing(f"'{word}' is planned but not built yet")
-    agent, prompt, threaded = "gpu", msg, False
-    for prefix, a in (("job:", "gpu"), ("local:", "gpu"), ("cpu:", "cpu")):
-        if msg.lower().startswith(prefix):
-            agent, prompt, threaded = a, msg[len(prefix):].strip(), True
-    if not prompt:
-        return Outgoing("empty task")
-    limit, window = RATE_LIMIT if threaded else CHAT_RATE_LIMIT
-    if recent_job_count(con, now, window, threaded) >= limit:
-        return Outgoing(f"rate limit: at most {limit} {'jobs' if threaded else 'messages'} per {window / 60:.0f} minutes")
-    if threaded:
-        job_id = jobs.submit(con, agent, prompt)
-    else:
-        job_id = jobs.submit(con, agent, chat_prompt(con, room_id, prompt), system=CHAT_SYSTEM)
-    con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text)"
-                " VALUES (?,?,?,?,?,?)", (job_id, room_id, event_id, now, int(threaded), prompt))
+    limit, window = CHAT_RATE_LIMIT
+    if recent_message_count(con, now, window) >= limit:
+        return Outgoing(f"rate limit: at most {limit} messages per {window / 60:.0f} minutes")
+    prompt = chat_prompt(con, room_id, msg)
+    r = route(len(prompt), health)
+    job_id = jobs.submit(con, r.agent, prompt, system=FRONT_SYSTEM, tools=True)
+    con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text, route, route_reason)"
+                " VALUES (?,?,?,?,0,?,?,?)", (job_id, room_id, event_id, now, msg, r.agent, r.reason))
     con.commit()
-    if not threaded:
-        return Outgoing("", job_id, quiet=True)
-    return Outgoing(f"job {job_id} queued on the {agent.upper()} model", job_id)
+    return Outgoing("", job_id, quiet=True)
 
 
 def job_list(con: sqlite3.Connection, n: int = 10) -> str:
