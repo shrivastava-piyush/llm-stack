@@ -7,7 +7,7 @@ ExecStart=%h/llm-stack/scripts/serve-cpu.sh
 # Lower CPU priority: the hub and GPU server stay responsive
 Nice=10
 MemoryMax=6G
-Restart=on-failure
+Restart=always
 RestartSec=15
 # Logs: journalctl --user -u llm-cpu-server
 

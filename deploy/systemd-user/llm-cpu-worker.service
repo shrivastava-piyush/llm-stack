@@ -6,7 +6,7 @@ After=llm-cpu-server.service
 [Service]
 WorkingDirectory=%h/llm-stack
 ExecStart=%h/llm-stack/.venv/bin/python -m agent.worker --agent cpu
-Restart=on-failure
+Restart=always
 RestartSec=15
 
 [Install]

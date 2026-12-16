@@ -5,7 +5,7 @@ After=network-online.target
 [Service]
 WorkingDirectory=%h/llm-stack
 ExecStart=%h/llm-stack/.venv/bin/python -m chat.bot
-Restart=on-failure
+Restart=always
 RestartSec=15
 # Tuwunel runs in Docker (restart unless-stopped); the bot retries until it answers.
 

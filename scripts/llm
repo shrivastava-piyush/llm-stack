@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Open the console (llm-console.service) from any terminal or SSH login. Reopens by itself if tmux is rebuilt.
+# Leave it running and go back to your shell: Ctrl-B, then D.
+set -u
+SOCKET=${CONSOLE_SOCKET:-console}
+systemctl --user is-active --quiet llm-console || systemctl --user start llm-console
+for _ in $(seq 30); do
+  out=$(mktemp); env -u TMUX tmux -L "$SOCKET" attach -t main 2>"$out"; rc=$?
+  rm -f "$out"
+  (( rc == 0 )) && tmux -L "$SOCKET" has-session -t main 2>/dev/null && exit 0   # you detached
+  sleep 1
+done
+echo "The console did not come back. Check: systemctl --user status llm-console" >&2
+exit 1

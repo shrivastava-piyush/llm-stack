@@ -52,7 +52,19 @@
    ask went through the worker and recorded 5 h 8 %, week 37 %. Not yet tried by the owner in Element.
    Found: two workers migrating the jobs table at once crashed one (duplicate column); fixed.
 
+6. Self-healing console (2026-12-16): the owner's tmux session ended at 00:36:32 while idle. Evidence: no reboot,
+   OOM or tmux crash report (a test crash does leave one); Claude's shutdown record came 0.4 s before tmux ended,
+   so Claude closed first and the window after it. Replays: a burst of Ctrl-D matches that order; killing tmux
+   does not. What sent it is unknown. Fix: llm-console.service (tmux owned by systemd, not an SSH login) +
+   scripts/console-session.sh (keeps Claude running, same conversation) + `llm` to attach from any terminal.
+   Tested live: tmux killed 5 ways -> back in 2-4 s; real Claude closed / killed -> restarted; dropped client ->
+   unaffected. NOT tested: a real reboot; the hand-over from the owner's current session.
+   Not covered: Tailscale is the only remote route; power, internet and hardware failures.
+
 ### Blocked on user
+- Second remote route that does not need Tailscale (Claude Remote Control): needs the owner's OK.
+- BIOS: "restore on AC power loss" = on, so the PC starts by itself after a power cut. UPS for short cuts.
+- tmux crash fixes: sudo apt install --only-upgrade tmux
 - BIOS: only 8 of 16 cores online, SMT off (bare metal). Enable if intended (doubles data capacity).
 
 ### Open questions (need measurement; see the report's calibration list)

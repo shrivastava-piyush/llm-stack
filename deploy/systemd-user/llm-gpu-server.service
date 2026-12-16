@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 ExecStart=%h/llm-stack/scripts/serve-gpu.sh
-Restart=on-failure
+Restart=always
 RestartSec=15
 # Logs: journalctl --user -u llm-gpu-server
 

@@ -6,7 +6,7 @@ After=llm-gpu-server.service
 [Service]
 WorkingDirectory=%h/llm-stack
 ExecStart=%h/llm-stack/.venv/bin/python -m agent.worker --agent gpu
-Restart=on-failure
+Restart=always
 RestartSec=15
 
 [Install]

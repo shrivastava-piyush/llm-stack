@@ -1,0 +1,18 @@
+[Unit]
+Description=llm-stack console (self-healing tmux with Claude Code; attach with: llm)
+# Never give up restarting: this is the owner's way in when away from home.
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# -D: tmux stays in the foreground, so systemd owns it (not an SSH login) and logs how it ended.
+ExecStart=/usr/bin/tmux -L console -D -f %h/llm-stack/deploy/console.tmux.conf
+ExecStartPost=%h/llm-stack/scripts/console-session.sh create
+Restart=always
+RestartSec=2
+# One process running out of memory must not take the console down with it.
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target
