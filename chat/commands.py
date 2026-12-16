@@ -16,7 +16,9 @@ from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from agent import approvals, jobs
+from contextlib import closing
+
+from agent import approvals, audit, jobs, usage_guard
 from agent import verify
 from agent.front import FRONT_SYSTEM, route
 from chat import memory
@@ -30,7 +32,9 @@ Commands:
   cancel <id>    cancel a queued or running job
 Talk to Claude (on the PC) instead of the local model:
   claude, <message>   this message only
-  claude on | off     every message in this chat (uses Claude's limited budget)"""
+  claude on | off     every message in this chat (uses Claude's limited budget)
+  claude budget       Claude usage and limits; change with e.g.
+                      claude budget week 90 | 5h 95 | burst 30   (percent)"""
 
 
 NOT_YET = {"review", "power"}  # planned commands (§8), not built yet
@@ -130,6 +134,8 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
         con.commit()
         return Outgoing("🟣 **Claude mode on**: every message in this chat goes to Claude. Turn off with: claude off"
                         if on else "⚪ **Claude mode off**: the assistant picks the model again.")
+    if msg.lower().startswith("claude budget"):
+        return Outgoing(budget_command(msg[len("claude budget"):]))
     if word == "new":
         name = msg.split(maxsplit=1)[1].strip()[:60] if len(msg.split(maxsplit=1)) > 1 else ""
         return Outgoing("usage: new <name>") if not name else Outgoing("", new_room=name)
@@ -153,7 +159,8 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
         folder = memory.room_folder(room_id)
         folder.mkdir(parents=True, exist_ok=True)
         job_id = jobs.submit(con, r.agent, prompt, system=FRONT_SYSTEM, tools=True,
-                             files=tuple(p for _, p in files), shared_workspace=folder, senior=senior)
+                             files=tuple(p for _, p in files), shared_workspace=folder, senior=senior,
+                             owner_claude=why is not None)
     except (OSError, ValueError) as e:
         return Outgoing(f"could not attach the files: {e}")
     con.executemany("UPDATE chat_files SET job_id = ? WHERE id = ?", [(job_id, i) for i, _ in files])
@@ -165,6 +172,30 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
 
 
 ASK_CLAUDE = re.compile(r"^(?:@?claude\s*[,:]|@claude\b|(?:ask|hey|hi) claude\b[,:]?)\s*", re.I)  # "claude, ..."
+
+
+BUDGET_KEYS = {"week": "week_max", "weekly": "week_max", "5h": "five_hour_max", "5-hour": "five_hour_max",
+               "burst": "burst"}
+
+
+def budget_command(args: str) -> str:
+    """Show or change the Claude budget (agent/usage_guard.py): 'week 90', '5h 95', 'burst 30' (percent)."""
+    from dataclasses import replace
+    b = usage_guard.load_budget()
+    words = args.lower().replace("%", " ").split()
+    if words:
+        if len(words) != 2 or words[0] not in BUDGET_KEYS or not words[1].replace(".", "", 1).isdigit() \
+                or not 0 <= float(words[1]) <= 100:
+            return "usage: claude budget week <0-100> | 5h <0-100> | burst <0-100>"
+        b = replace(b, **{BUDGET_KEYS[words[0]]: float(words[1]) / 100})
+        usage_guard.save_budget(b)
+    with closing(audit.connect()) as acon:
+        usage_guard.init(acon)
+        state = usage_guard.summary(acon, budget=b)
+    return (f"💳 **Claude budget**{' updated' if words else ''}\n\n- {state}\n"
+            f"- Automatic hand-offs: up to {b.week_max:.0%} of the week, unlocked evenly over the week "
+            f"+ {b.burst:.0%} early\n- Your direct asks (claude, …): only the caps "
+            f"({b.week_max:.0%} week, {b.five_hour_max:.0%} per 5 h)")
 
 
 def claude_mode(con: sqlite3.Connection, room_id: str) -> bool:

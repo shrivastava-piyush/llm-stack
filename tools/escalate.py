@@ -66,7 +66,7 @@ def hand_to_claude(args: dict, ctx: Context, run=run_claude, audit_db: Path | No
     reason = str(args.get("reason") or "complex task")
     with closing(audit.connect(audit_db or AUDIT_DB)) as con:
         usage_guard.init(con)
-        ok, why = usage_guard.allowed(con)
+        ok, why = usage_guard.allowed(con, owner_asked="owner_claude" in ctx.flags)
         if not ok:
             return (f"Claude is not available ({why}). Do the task yourself as well as you can, "
                     "and tell the owner in one line that Claude was not used.")

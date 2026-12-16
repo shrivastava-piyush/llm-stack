@@ -222,3 +222,18 @@ def test_claude_mode_is_per_chat(con):
     assert not jobs.get(con, other.job_id).senior  # another chat is unaffected
     assert "off" in h(con, "claude off").text
     assert not jobs.get(con, h(con, "GPU temp?").job_id).senior
+
+
+def test_claude_budget_command(con, tmp_path, monkeypatch):
+    from agent import audit, usage_guard
+    monkeypatch.setattr(audit, "connect", lambda path=tmp_path / "a.db", _c=audit.connect: _c(path))
+    assert "Claude budget" in h(con, "claude budget").text
+    out = h(con, "Claude budget week 90%").text
+    assert "updated" in out and usage_guard.load_budget().week_max == 0.9
+    assert h(con, "claude budget week 120").text.startswith("usage:")
+    assert h(con, "claude budget soon").text.startswith("usage:")
+
+
+def test_owner_asks_are_marked_for_the_guard(con):
+    assert jobs.get(con, h(con, "claude, hi").job_id).owner_claude
+    assert not jobs.get(con, h(con, "backtest CCL").job_id).owner_claude  # automatic route: paced

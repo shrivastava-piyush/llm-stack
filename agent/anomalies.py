@@ -121,8 +121,8 @@ def jobs_failing(jobs_con: sqlite3.Connection, now: float) -> list[Finding]:
 
 def claude_cap(con: sqlite3.Connection, now: float) -> list[Finding]:
     usage_guard.init(con)
-    ok, why = usage_guard.allowed(con, now=now)
-    return [] if ok else [Finding("claude_cap", f"💳 Claude hand-offs are blocked: {why}")]
+    why = usage_guard.hard_block(con, now=now)  # pacing holds are normal, not anomalies
+    return [Finding("claude_cap", f"💳 Claude is blocked: {why}")] if why else []
 
 
 # --- alert bookkeeping ----------------------------------------------------------------------------------

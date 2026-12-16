@@ -87,6 +87,8 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
     ctx = Context(jobs.workspace(job.id, workspaces, job.workspace), approve=approve, log_auto=log_auto,
                   task=job.prompt, job_id=job.id)
     ctx.workspace.mkdir(parents=True, exist_ok=True)
+    if job.owner_claude:
+        ctx.flags.add("owner_claude")  # the usage guard skips pacing for the owner's own asks
     r, fallback = None, ""
     if job.senior:  # analysis, pushback or the owner asked for Claude: Claude handles it (local agent if it can't)
         r = claude_takeover(AgentResult(False, "the owner asked for Claude, or analysis work, or the owner was not "

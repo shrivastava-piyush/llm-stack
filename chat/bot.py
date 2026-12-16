@@ -26,7 +26,7 @@ from nio import (AsyncClient, AsyncClientConfig, DownloadError, InviteMemberEven
 from nio.crypto.attachments import decrypt_attachment
 from nio.api import RoomPreset, RoomVisibility
 
-from agent import anomalies, approvals, audit, jobs
+from agent import anomalies, approvals, audit, jobs, usage_guard
 from agent.backends import default_backends
 from agent.mcp_server import status as model_status
 from chat import commands, memory, stats
@@ -174,6 +174,8 @@ class Bot:
     def status_text(self) -> str:
         with closing(audit.connect()) as acon:
             text = model_status(default_backends(), acon)
+            usage_guard.init(acon)
+            text += "\n" + usage_guard.summary(acon)
         c = jobs.counts(self.con)
         return status_markdown(text, c)
 

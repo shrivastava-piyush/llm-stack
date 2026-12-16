@@ -28,6 +28,27 @@ TIMEOUT_S = 1800.0  # estimate: a planned task with several local hand-offs
 
 
 @dataclass(frozen=True)
+class Limits:
+    """The subscription's real usage, as Claude reports it on every call (rate_limit_event): fractions 0-1 of
+    the rolling 5-hour window and of the 7-day window, with their reset times (epoch seconds)."""
+    five_hour: float
+    five_hour_reset: float
+    week: float
+    week_reset: float
+    status: str = "allowed"   # "rejected": the subscription refused the call
+
+
+def parse_limits(event: dict) -> Limits | None:
+    info = event.get("rate_limit_info") or {}
+    w = info.get("unifiedWindows") or {}
+    five, week = w.get("five_hour") or {}, w.get("seven_day") or {}
+    if "utilization" not in five or "utilization" not in week:
+        return None
+    return Limits(float(five["utilization"]), float(five.get("resetsAt") or 0), float(week["utilization"]),
+                  float(week.get("resetsAt") or 0), str(info.get("status") or "allowed"))
+
+
+@dataclass(frozen=True)
 class ClaudeResult:
     ok: bool
     text: str
@@ -37,12 +58,13 @@ class ClaudeResult:
     turns: int
     duration_s: float
     error: str = ""
+    limits: Limits | None = None   # the subscription's usage after this call, when reported
 
 
 def build_command(prompt: str, mcp_config: Path | None, allowed_tools: tuple[str, ...] = (),
                   system: str = "", model: str = MODEL, builtin: tuple[str, ...] = ()) -> list[str]:
     """`builtin`: Claude Code's own tools to enable (e.g. WebSearch, WebFetch); none by default."""
-    cmd = [claude_bin(), "-p", prompt, "--output-format", "json", "--model", model, "--tools", ",".join(builtin),
+    cmd = [claude_bin(), "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", model, "--tools", ",".join(builtin),
            "--strict-mcp-config", "--no-session-persistence"]
     if mcp_config is not None:
         cmd += ["--mcp-config", str(mcp_config)]
@@ -54,10 +76,23 @@ def build_command(prompt: str, mcp_config: Path | None, allowed_tools: tuple[str
 
 
 def parse_result(stdout: str) -> ClaudeResult:
-    try:
-        d = json.loads(stdout)
-    except json.JSONDecodeError:
-        return ClaudeResult(False, "", 0.0, 0, 0, 0, 0.0, f"not JSON: {stdout[:300]}")
+    """The CLI's stream-json lines (or one JSON object): the final "result" event plus the last usage report."""
+    events = []
+    for line in stdout.splitlines():
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(e, dict):
+            events.append(e)
+    results = [e for e in events if e.get("type", "result") == "result"]
+    if not results:
+        return ClaudeResult(False, "", 0.0, 0, 0, 0, 0.0, f"no result from claude: {stdout[:300]}")
+    limits = None
+    for e in events:
+        if e.get("type") == "rate_limit_event":
+            limits = parse_limits(e) or limits
+    d = results[-1]
     u = d.get("usage") or {}
     tokens_in = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens",
                                                  "cache_read_input_tokens"))
@@ -65,7 +100,7 @@ def parse_result(stdout: str) -> ClaudeResult:
     ok = not d.get("is_error") and d.get("subtype", "success") == "success" and bool(text.strip())
     return ClaudeResult(ok, text, float(d.get("total_cost_usd") or 0.0), tokens_in, int(u.get("output_tokens") or 0),
                         int(d.get("num_turns") or 0), (d.get("duration_ms") or 0) / 1000,
-                        "" if ok else (text or d.get("subtype") or "error")[:500])
+                        "" if ok else (text or d.get("subtype") or "error")[:500], limits)
 
 
 def run_claude(prompt: str, mcp_config: Path | None = None, allowed_tools: tuple[str, ...] = (),

@@ -26,20 +26,19 @@ def test_build_and_parse():
     assert not parse_result("oops").ok
 
 
-def test_usage_guard_caps(tmp_path):
+def test_usage_guard_loop_guard_and_limit_errors(tmp_path):
     con = audit.connect(tmp_path / "a.db")
     ug.init(con)
-    for i in range(ug.CAP_5H):
-        assert ug.allowed(con, now=1e6)[0]
+    assert ug.allowed(con, now=1e6) == (True, "")  # no usage report yet: allowed, the call brings one
+    for i in range(ug.LOOP_PER_HOUR):
         ug.record(con, "t", OK, now=1e6 - i)
-    ok, why = ug.allowed(con, now=1e6)
-    assert not ok and "last 5 hours" in why
-    assert ug.allowed(con, now=1e6 + ug.WINDOW_S + 1)[0]  # window passed
+    ok, why = ug.allowed(con, now=1e6, owner_asked=True)
+    assert not ok and why.startswith("loop guard")
+    assert ug.allowed(con, now=1e6 + ug.HOUR_S + 1)[0]
     con2 = audit.connect(tmp_path / "b.db")
     ug.init(con2)
     ug.record(con2, "t", ClaudeResult(False, "", 0, 0, 0, 0, 0, "Claude usage limit reached"), now=1e6)
-    assert ug.allowed(con2, now=1e6 + 60) == (False, "Claude reported its usage limit in the last 5 hours")
-    assert ug.summary(con2, now=1e6).startswith("claude: 1/")
+    assert ug.allowed(con2, now=1e6 + 60) == (False, "Claude reported its usage limit in the last hour")
 
 
 def test_handoff_answers_or_falls_back(tmp_path):
@@ -64,9 +63,9 @@ def test_handoff_answers_or_falls_back(tmp_path):
 
 
 def test_handoff_blocked_by_guard(tmp_path, monkeypatch):
-    monkeypatch.setattr(ug, "CAP_5H", 0)
+    monkeypatch.setattr(ug, "LOOP_PER_HOUR", 0)
     out = hand_to_claude({"reason": "r"}, Context(tmp_path, task="t"), run=None, audit_db=tmp_path / "a.db")
-    assert out.startswith("Claude is not available (0 automated Claude calls in the last 5 hours (cap 0))")
+    assert out.startswith("Claude is not available (loop guard: 0 Claude calls in the last hour)")
 
 
 def test_final_answer_ends_the_loop(backend, tmp_path):

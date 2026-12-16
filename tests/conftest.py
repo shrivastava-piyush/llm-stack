@@ -46,3 +46,11 @@ def backend():
     FakeLlama.queue = []
     yield Backend("gpu", f"http://127.0.0.1:{srv.server_port}")
     srv.shutdown()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_claude_usage(tmp_path, monkeypatch):
+    """Tests never read the owner's real Claude usage or budget."""
+    from agent import usage_guard
+    monkeypatch.setattr(usage_guard, "CLAUDE_STATE", tmp_path / "no-claude.json")
+    monkeypatch.setattr(usage_guard, "BUDGET_FILE", tmp_path / "claude_budget.json")
