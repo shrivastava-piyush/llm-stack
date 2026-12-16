@@ -202,3 +202,27 @@ def test_requeue_orphans_only_for_this_agent(tmp_path):
     claim(con, "gpu"), claim(con, "cpu")
     assert requeue_orphans(con, "gpu") == 1
     assert (get(con, g).status, get(con, c).status) == ("queued", "running")
+
+
+def test_init_tolerates_a_concurrent_migration(tmp_path):
+    """Two workers start together: the second sees the column missing, the first adds it first."""
+    import sqlite3
+    db = tmp_path / "j.db"
+    a, b = sqlite3.connect(db), sqlite3.connect(db)
+    a.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, created REAL, updated REAL, agent TEXT, status TEXT,"
+              " prompt TEXT, system TEXT, max_tokens INTEGER, result TEXT, error TEXT, attempts INTEGER,"
+              " parent_id INTEGER, depth INTEGER)")
+    a.commit()
+    real = b.execute
+    class Racy:  # b reads the old column list, then a migrates before b's ALTERs
+        def __getattr__(self, name):
+            return getattr(b, name)
+        def execute(self, sql, *args):
+            cur = real(sql, *args)
+            if sql.startswith("PRAGMA table_info"):
+                rows = cur.fetchall()
+                init(a)
+                return iter(rows)
+            return cur
+    init(Racy())
+    assert "owner_claude" in {r[1] for r in a.execute("PRAGMA table_info(jobs)")}

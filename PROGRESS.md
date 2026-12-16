@@ -45,6 +45,13 @@
    worker was answered by Claude (handoff logged). NOT yet tried by the owner in Element.
    Dashboard went live with this restart: crashed on SQLite cross-thread use; fixed, weekly report posted.
 
+5. Claude budget (2026-12-15): replaced "6 calls / 5 h, 20 / day" with pacing on the subscription's real
+   usage (each call reports 5-hour and weekly %; also read from Claude Code's cache). Owner-adjustable in
+   chat: claude budget week|5h|burst <percent>. Defaults (choices): week cap 85 %, 5-hour cap 90 %, burst 20 %.
+   Automatic hand-offs follow the even weekly line + burst; direct asks only hit the caps. Live: an owner
+   ask went through the worker and recorded 5 h 8 %, week 37 %. Not yet tried by the owner in Element.
+   Found: two workers migrating the jobs table at once crashed one (duplicate column); fixed.
+
 ### Blocked on user
 - BIOS: only 8 of 16 cores online, SMT off (bare metal). Enable if intended (doubles data capacity).
 

@@ -106,7 +106,11 @@ def init(con: sqlite3.Connection) -> None:
     have = {r[1] for r in con.execute("PRAGMA table_info(jobs)")}
     for column, ddl in MIGRATIONS.items():
         if column not in have:
-            con.execute(ddl)
+            try:
+                con.execute(ddl)
+            except sqlite3.OperationalError as e:  # another worker added it a moment ago (both start together)
+                if "duplicate column" not in str(e):
+                    raise
     con.commit()
 
 
