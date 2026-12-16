@@ -22,6 +22,7 @@ from agent import approvals, audit, jobs, usage_guard
 from agent import verify
 from agent.front import FRONT_SYSTEM, route
 from chat import memory
+from tools.policy import classify, effect
 
 HELP = """Just type: the assistant picks the right model and tools itself.
 Each chat is its own project (history, notes, files). Start another one with: new <name>
@@ -243,9 +244,11 @@ def pending_files(con: sqlite3.Connection, room_id: str, now: float) -> list[tup
 
 def approval_prompt(a: approvals.Approval) -> str:
     fence = "````" if "```" in a.command else "```"
-    return (f"🔐 **Approval needed**\n\nThe assistant wants to run this on the PC:\n\n{fence}\n{a.command}\n{fence}\n\n"
-            f"**Why:** {a.reason}\n\nReply **yes** · **no** · **yes all** (allow the rest of this task). "
-            f"Expires in {approvals.WAIT_S / 60:.0f} min.")
+    risky = classify(a.command) == "risky"
+    covers = ("This one can't be undone or touches private data, so I ask each time. **yes all** stops that for "
+              "this task.") if risky else "One **yes** covers the rest of this task."
+    return (f"🔐 **OK to do this?** {effect(a.command)}\n\n**Why:** {a.reason}\n\nReply **yes** or **no**. {covers} "
+            f"No answer in {approvals.WAIT_S / 60:.0f} min means no.\n\nExact command:\n{fence}\n{a.command}\n{fence}")
 
 
 def job_list(con: sqlite3.Connection, n: int = 10) -> str:

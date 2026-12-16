@@ -24,8 +24,9 @@ CREATE TABLE IF NOT EXISTS approvals (
 )"""
 GRANTS = """
 CREATE TABLE IF NOT EXISTS approval_grants (
-    job_id INTEGER PRIMARY KEY,   -- the owner said "yes all": the rest of this job runs without asking
-    created REAL NOT NULL
+    job_id INTEGER PRIMARY KEY,   -- the owner said yes once: the rest of this job runs without asking
+    created REAL NOT NULL,
+    everything INTEGER NOT NULL DEFAULT 1   -- 1 "yes all"; 0 plain "yes": risky commands still ask
 )"""
 WAIT_S = 600.0  # estimate: how long a tool waits for the owner before giving up
 
@@ -42,6 +43,12 @@ class Approval:
 def init(con: sqlite3.Connection) -> None:
     con.execute(SCHEMA)
     con.execute(GRANTS)
+    if "everything" not in {r[1] for r in con.execute("PRAGMA table_info(approval_grants)")}:
+        try:
+            con.execute("ALTER TABLE approval_grants ADD COLUMN everything INTEGER NOT NULL DEFAULT 1")
+        except sqlite3.OperationalError as e:  # bot and workers start together: another one added it
+            if "duplicate column" not in str(e):
+                raise
     con.commit()
 
 
@@ -58,13 +65,15 @@ def _get(con: sqlite3.Connection, approval_id: int) -> Approval:
                                  (approval_id,)).fetchone())
 
 
-def request(con: sqlite3.Connection, job_id: int, command: str, reason: str, now: float | None = None) -> int:
-    """Ask the owner about a command in one of their jobs; approved at once (not announced) after their
-    "yes all" for that job. Only jobs can ask: anything without a job id (tests, trials) is refused."""
+def request(con: sqlite3.Connection, job_id: int, command: str, reason: str, now: float | None = None,
+            risky: bool = False) -> int:
+    """Ask the owner about a command in one of their jobs; approved at once (not announced) if they already
+    said yes in that job. Risky commands (tools/policy.py) are covered only by "yes all". Only jobs can ask: anything without a job id (tests, trials) is refused."""
     if job_id is None:
         raise ValueError("approval requests need the owner's job id")
     now = time.time() if now is None else now
-    granted = con.execute("SELECT 1 FROM approval_grants WHERE job_id = ?", (job_id,)).fetchone() is not None
+    grant = con.execute("SELECT everything FROM approval_grants WHERE job_id = ?", (job_id,)).fetchone()
+    granted = grant is not None and (bool(grant[0]) or not risky)
     cur = con.execute("INSERT INTO approvals (job_id, command, reason, created, status, announced, decided)"
                       " VALUES (?, ?, ?, ?, ?, ?, ?)",
                       (job_id, command, reason, now, "approved" if granted else "pending", int(granted),
@@ -106,17 +115,22 @@ def has_pending(con: sqlite3.Connection) -> bool:
 def decide_oldest(con: sqlite3.Connection, approve: bool, rest_of_job: bool = False,
                   job_ids: list[int] | None = None) -> Approval | None:
     """Settle the oldest pending request (the one the owner saw first), among `job_ids` if given (one chat's
-    jobs). `rest_of_job` ("yes all"): also approve the job's other pending requests and every later one."""
+    jobs). A yes also covers the job's later ordinary changes; `rest_of_job` ("yes all") covers everything,
+    risky ones included, and settles the job's other pending requests."""
     scope = "" if job_ids is None else f" AND job_id IN ({','.join('?' * len(job_ids)) or 'NULL'})"
     row = con.execute(f"SELECT id, job_id FROM approvals WHERE status = 'pending'{scope} ORDER BY id LIMIT 1",
                       job_ids or ()).fetchone()
     if row is None:
         return None
     if approve and rest_of_job:
-        con.execute("INSERT OR IGNORE INTO approval_grants (job_id, created) VALUES (?, ?)", (row[1], time.time()))
+        con.execute("INSERT OR REPLACE INTO approval_grants (job_id, created, everything) VALUES (?, ?, 1)",
+                    (row[1], time.time()))
         con.execute("UPDATE approvals SET status = 'approved', decided = ? WHERE status = 'pending' AND job_id = ?",
                     (time.time(), row[1]))
     con.execute("UPDATE approvals SET status = ?, decided = ? WHERE id = ? AND status = 'pending'",
                 ("approved" if approve else "denied", time.time(), row[0]))
+    if approve:
+        con.execute("INSERT OR IGNORE INTO approval_grants (job_id, created, everything) VALUES (?, ?, 0)",
+                    (row[1], time.time()))
     con.commit()
     return _get(con, row[0])

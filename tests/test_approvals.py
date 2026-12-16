@@ -35,7 +35,7 @@ def test_wait_returns_decision_or_expires(con):
         if len(sleeps) == 2:
             ap.decide_oldest(con, True)
     assert ap.wait(con, a, timeout_s=100, clock=lambda: next(ticks), sleep=sleep) == "approved"
-    b = ap.request(con, 1, "x", "y")
+    b = ap.request(con, 2, "x", "y")
     assert ap.wait(con, b, timeout_s=3, clock=lambda: next(ticks), sleep=lambda _: None) == "expired"
     assert not ap.has_pending(con)
 
@@ -72,8 +72,8 @@ def test_read_only_and_low_risk_run_without_asking(tmp_path):
     assert logged == [("uname -s", "read: which OS")]
     asked = []
     risky = Context(tmp_path, approve=lambda c, r: asked.append(c) or "denied")
-    assert reg.call("run_command", {"command": "uname -s; id", "reason": "x"}, risky).startswith("not run")
-    assert asked == ["uname -s; id"]
+    assert reg.call("run_command", {"command": "uname -s; touch x", "reason": "x"}, risky).startswith("not run")
+    assert asked == ["uname -s; touch x"]
 
 
 def test_yes_all_approves_the_rest_of_that_job_only(con):
@@ -93,3 +93,22 @@ def test_requests_without_a_job_are_refused(con):
     with pytest.raises(ValueError):
         ap.request(con, None, "kill 1", "trial step")
     assert not ap.has_pending(con)
+
+
+def test_one_yes_covers_the_tasks_ordinary_changes_but_not_risky_ones(con):
+    ap.request(con, 7, "kill 99", "stuck")
+    ap.decide_oldest(con, True)
+    assert ap._get(con, ap.request(con, 7, "mkdir x", "r")).status == "approved"
+    risky = ap.request(con, 7, "rm -rf ~/x", "r", risky=True)
+    assert ap._get(con, risky).status == "pending"
+    ap.decide_oldest(con, True)  # yes to that one only
+    assert ap._get(con, ap.request(con, 7, "rm ~/y", "r", risky=True)).status == "pending"
+    ap.decide_oldest(con, True, rest_of_job=True)
+    assert ap._get(con, ap.request(con, 7, "rm ~/z", "r", risky=True)).status == "approved"
+    assert ap._get(con, ap.request(con, 8, "mkdir x", "r")).status == "pending"  # another task
+
+
+def test_a_no_grants_nothing(con):
+    ap.request(con, 7, "kill 99", "stuck")
+    ap.decide_oldest(con, False)
+    assert ap._get(con, ap.request(con, 7, "mkdir x", "r")).status == "pending"

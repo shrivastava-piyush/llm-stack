@@ -82,19 +82,19 @@ def test_download_saves_inside_the_workspace_only(tmp_path, monkeypatch):
         web.download_url({"url": "https://example.com/d.csv", "save_as": "../../.bashrc"}, ctx)
 
 
-def test_after_web_content_changes_need_the_owner(tmp_path, monkeypatch):
+def test_after_web_content_only_lasting_changes_ask(tmp_path, monkeypatch):
+    """Owner decision 2026-12-16: reading and undoable changes never ask, also after web content."""
     from tools import hostfiles
+    monkeypatch.setattr(hostfiles, "TRASH", tmp_path / "trash")
     monkeypatch.setattr(hostfiles, "protected", lambda p: False)  # an ordinary file
     asked = []
     ctx = Context(tmp_path, approve=lambda c, r: asked.append(c) or "denied", flags={"web"})
-    assert "not run" in run_command({"command": "rm -rf ~/.cache/nonexistent-llm-test"}, ctx)
+    assert run_command({"command": "uptime | cat"}, ctx).startswith("exit 0")
     f = tmp_path / "x.txt"
     f.write_text("x")
-    assert "needs approval after reading web content" in delete_path({"path": str(f)}, ctx)
-    assert f.exists() and len(asked) == 2
-    assert run_command({"command": "uptime"}, ctx).startswith("exit 0")  # reading stays automatic
-    assert len(asked) == 2
-
+    assert "moved" in delete_path({"path": str(f)}, ctx) and asked == []
+    assert "not run" in run_command({"command": "curl https://example.com/?x=1"}, ctx)
+    assert "not run" in run_command({"command": "cat ~/.ssh/config"}, ctx) and len(asked) == 2
 
 def office(ext, extra=()):
     import io

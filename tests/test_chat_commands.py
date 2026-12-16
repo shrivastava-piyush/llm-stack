@@ -109,11 +109,17 @@ def test_yes_no_settle_pending_approvals_only(con):
     approvals.request(con, 1, "rm -rf ~/.cache/pip", "frees space")
     assert h(con, "ok").quiet   # "ok" never approves
     assert h(con, "Yes.").text == "Approved, running: rm -rf ~/.cache/pip"
-    approvals.request(con, 1, "rm x", "r")
+    approvals.request(con, 2, "rm x", "r")
     assert h(con, "no").text == "Denied, not running: rm x"
-    a = approvals.request(con, 1, "ls", "r")
-    p = c.approval_prompt(approvals._get(con, a))
-    assert p.startswith("🔐 **Approval needed**") and "```\nls\n```" in p and "**yes all**" in p
+
+
+def test_approval_prompt_says_what_changes_first(con):
+    from agent import approvals
+    p = c.approval_prompt(approvals._get(con, approvals.request(con, 1, "kill 42", "the old server hangs")))
+    assert p.startswith("🔐 **OK to do this?** Stop a running program\n\n**Why:** the old server hangs")
+    assert "covers the rest of this task" in p and p.endswith("```\nkill 42\n```")
+    risky = c.approval_prompt(approvals._get(con, approvals.request(con, 1, "rm ~/x", "space")))
+    assert "Delete files for good" in risky and "each time" in risky
 
 
 def test_files_go_with_the_next_message(con, tmp_path, monkeypatch):

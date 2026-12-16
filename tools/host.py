@@ -54,9 +54,7 @@ def run_command(args: dict, ctx: Context) -> str:
     if len(command) > MAX_COMMAND_CHARS:
         raise ToolError(f"command longer than {MAX_COMMAND_CHARS} characters")
     kind = classify(command)
-    if kind == "low" and "web" in ctx.flags:  # after web content, changes need the owner (prompt injection)
-        kind = "ask"
-    if kind == "ask":
+    if kind in ("ask", "risky"):
         if ctx.approve is None:
             raise ToolError("no owner available to approve commands here")
         status = ctx.approve(command, str(reason or "(no reason given)"))
@@ -79,11 +77,13 @@ HOST_TOOLS = [
          {"type": "object", "properties": {"path": {"type": "string", "description": "folder, e.g. ~/.cache"},
                                            "top": {"type": "integer", "description": "how many (default 15)"}},
           "required": []}, disk_usage),
-    Tool("run_command", "Run one bash command on this PC as the owner's user (no sudo). Simple read-only "
-         "commands (ps, df, du, ls, nvidia-smi, systemctl --user status, docker ps) and low-risk cleanups "
-         "(rm -rf ~/.cache/<name>, pip cache purge, docker image/builder prune -f, systemctl --user restart "
-         "llm-*) run at once; anything else waits for the owner's yes in chat, so make it precise and explain "
-         "why in `reason`. Never use it to run code or tests you wrote: use the python tool (sandbox).",
+    Tool("run_command", "Run one bash command on this PC as the owner's user (no sudo). Commands that only "
+         "read (cat, grep, find, ps, systemctl status, journalctl, docker ps, git log, pipes and chains of them) "
+         "and low-risk changes (cleaning ~/.cache, systemctl --user restart/stop/start llm-*) run at once. "
+         "Anything that changes the PC interrupts the owner for a yes: avoid it unless the task needs it, "
+         "gather everything by reading first, and say in `reason`, in plain words for a non-programmer, what "
+         "will change. Our services are llm-gpu-server, llm-cpu-server, llm-gpu-worker, llm-cpu-worker, "
+         "llm-chat-bot: restart them with systemctl, never with kill. Never use it to run code or tests you wrote: use the python tool (sandbox).",
          {"type": "object", "properties": {"command": {"type": "string"},
                                            "reason": {"type": "string", "description": "one line for the owner"}},
           "required": ["command", "reason"]}, run_command),

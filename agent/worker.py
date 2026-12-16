@@ -25,6 +25,7 @@ from agent.loop import BAD_CALL, TOOL_SYSTEM, AgentResult, run_agent, save_trans
 from tools import escalate
 from tools.base import FinalAnswer
 from tools.base import Context
+from tools.policy import classify
 from tools.registry import job_tools
 
 
@@ -78,7 +79,8 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
     """Tool loop in the job's workspace; the transcript is saved there either way."""
     def approve(command: str, reason: str) -> str:  # asks the owner in chat (the bot announces it)
         approvals.init(con)
-        return approvals.wait(con, approvals.request(con, job.id, command, reason))
+        return approvals.wait(con, approvals.request(con, job.id, command, reason,
+                                                   risky=classify(command) == "risky"))
 
     def log_auto(command: str, reason: str) -> None:
         approvals.init(con)

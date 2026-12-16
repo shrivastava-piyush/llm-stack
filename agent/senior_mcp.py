@@ -19,6 +19,7 @@ from agent.backends import default_backends
 from agent.front import route
 from agent.loop import TOOL_SYSTEM, run_agent, save_transcript
 from tools.base import Context
+from tools.policy import classify
 from tools.registry import local_tools
 
 SERVER_NAME = "local-agents"
@@ -34,7 +35,8 @@ def run_step(task: str, workspace: Path, job_id: int | None, n: int) -> str:
         def approve(command: str, reason: str) -> str:
             if job_id is None or os.environ.get("LLM_APPROVALS") == "deny":  # not an owner's job: never ask
                 return "denied"
-            return approvals.wait(con, approvals.request(con, job_id, command, reason))
+            return approvals.wait(con, approvals.request(con, job_id, command, reason,
+                                                       risky=classify(command) == "risky"))
 
         ctx = Context(workspace, approve=approve, task=task, job_id=job_id, flags={"web"},  # Claude reads the
                       log_auto=lambda command, reason: approvals.log_auto(con, job_id, command, reason))  # web
@@ -55,7 +57,8 @@ def build_server(workspace: Path, job_id: int | None) -> MCPServer:
         "PDF/Word/Excel reading, read-only web (search, pages, downloads of data files), real market data saved as "
         "CSV (price_history: daily prices about 10 years back; earnings_dates: SEC earnings dates and recent EPS), "
         "read-only PC status "
-        "(GPU, CPU, RAM, disk, services), and shell commands that the owner approves in chat. It starts with a "
+        "(GPU, CPU, RAM, disk, services), and shell commands (reading runs at once; changing the PC may interrupt "
+        "the owner for a yes, so ask for changes only when the task needs them). It starts with a "
         "fresh context each call: say exactly what to do, which files to read or write, and what to return."))
     def run_local_task(task: str) -> str:
         counter["n"] += 1
