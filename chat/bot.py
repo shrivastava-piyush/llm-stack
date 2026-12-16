@@ -29,16 +29,17 @@ from nio.api import RoomPreset, RoomVisibility
 from agent import anomalies, approvals, audit, jobs, usage_guard
 from agent.backends import default_backends
 from agent.mcp_server import status as model_status
-from chat import commands, memory, stats
+from chat import claude_live, commands, memory, stats
 from chat.formatting import rich
 
 HOMESERVER = os.environ.get("LLM_MATRIX_URL", "http://127.0.0.1:8008")
-DIR = Path.home() / "llm-data/matrix"
+DIR = Path(os.environ.get("LLM_MATRIX_DIR", Path.home() / "llm-data/matrix"))  # another one: a test bot
 POLL_S = 3.0
 REPORT_HOUR = 9               # weekly report: Monday from 09:00 local time
 CRYPTO = DIR / "crypto"        # the bot device's encryption keys (secret)
 INBOX = DIR / "inbox"          # files the owner sends; copied into a job's workspace when used
 MAX_FILE_BYTES = 50 * 2**20    # estimate: enough for photos and documents
+ENCRYPTED = {"type": "m.room.encryption", "state_key": "", "content": {"algorithm": "m.megolm.v1.aes-sha2"}}
 log = logging.getLogger("chat.bot")
 
 
@@ -116,6 +117,22 @@ class Bot:
         write_private(DIR / "state.json", self.state)
         return r.room_id
 
+    async def ensure_claude_room(self) -> None:
+        """The chat that is a full Claude Code session (agent/claude_chat.py), created once."""
+        if self.state.get("claude_room"):
+            return
+        r = await self.client.room_create(visibility=RoomVisibility.private, invite=[self.owner],
+                                          preset=RoomPreset.trusted_private_chat, name="🟣 Claude",
+                                          topic="Claude Code on the PC. Type 'help' for commands.",
+                                          initial_state=[ENCRYPTED])
+        if not isinstance(r, RoomCreateResponse):
+            log.error("Claude room creation failed: %s", r)
+            return
+        commands.set_claude_mode(self.con, r.room_id, True)
+        self.state["claude_room"] = r.room_id
+        self.add_chat(r.room_id)
+        write_private(DIR / "state.json", self.state)
+
     def stats_now(self, period: stats.Period) -> str:
         """Runs in a worker thread (asyncio.to_thread): its own connections, since SQLite ones are per-thread."""
         with closing(audit.connect()) as acon, closing(sqlite3.connect(self.db)) as jcon:
@@ -142,7 +159,7 @@ class Bot:
 
     def is_chat(self, room_id: str) -> bool:
         """The owner's chats with the bot: the first one plus every one made with 'new' or by invitation."""
-        return room_id == self.state.get("room_id") or room_id in self.state["rooms"]
+        return room_id in (self.state.get("room_id"), self.state.get("claude_room")) or room_id in self.state["rooms"]
 
     def add_chat(self, room_id: str) -> None:
         if not self.is_chat(room_id):
@@ -264,6 +281,10 @@ class Bot:
                                                 rich(commands.approval_prompt(a)))
                 if getattr(r, "event_id", None):
                     approvals.mark_announced(self.con, a.id)
+            try:
+                await claude_live.update(self.client, self.send, self.con)
+            except Exception:  # noqa: BLE001 - live progress must never stop the answers
+                log.exception("Claude progress update failed")
             for f in commands.finished(self.con):
                 content = (thread_reply if f.threaded else direct_reply)(f.event_id, f.text)
                 r = await self.send(f.room_id, "m.room.message", content)
@@ -277,6 +298,7 @@ class Bot:
         await self.login()
         room = await self.ensure_room()
         await self.ensure_stats_room()
+        await self.ensure_claude_room()
         await self.client.sync(timeout=0, full_state=True)  # skip history: callbacks only see new events
         self.state["rooms"] = [rid for rid, r in self.client.rooms.items()  # chats shared with the owner now
                                if self.owner in r.users and rid not in (self.state.get("room_id"), self.state.get("stats_room"))]

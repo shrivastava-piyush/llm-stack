@@ -31,6 +31,7 @@ HOUR_S = 3600.0
 LOOP_PER_HOUR = 30
 BUDGET_FILE = Path(os.environ.get("LLM_CLAUDE_BUDGET", Path.home() / "llm-data/claude_budget.json"))
 CLAUDE_STATE = Path.home() / ".claude.json"  # Claude Code's cache of the same usage (owner's sessions)
+CHAT = "chat:"  # caller prefix of the owner's own Claude chats: they type each message, so no loop to guard
 LIMIT_WORDS = ("usage limit", "rate limit", "limit reached", "out of extra usage")
 
 
@@ -152,7 +153,8 @@ def hard_block(con: sqlite3.Connection, now: float | None = None, budget: Budget
     for err, in con.execute("SELECT error FROM claude_calls WHERE ts >= ? AND error IS NOT NULL", (now - HOUR_S,)):
         if any(w in err.lower() for w in LIMIT_WORDS):
             return "Claude reported its usage limit in the last hour"
-    n, = con.execute("SELECT COUNT(*) FROM claude_calls WHERE ts >= ?", (now - HOUR_S,)).fetchone()
+    n, = con.execute("SELECT COUNT(*) FROM claude_calls WHERE ts >= ? AND caller NOT LIKE ?",
+                     (now - HOUR_S, CHAT + "%")).fetchone()
     if n >= LOOP_PER_HOUR:
         return f"loop guard: {n} Claude calls in the last hour"
     got = latest(con, claude_state)

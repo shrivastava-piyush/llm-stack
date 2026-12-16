@@ -142,8 +142,8 @@ def submit(
     Raises :class:`ValueError` if the agent is invalid or the depth exceeds
     :data:`MAX_DEPTH`.
     """
-    if agent not in ("gpu", "cpu"):
-        raise ValueError("agent must be 'gpu' or 'cpu'")
+    if agent not in ("gpu", "cpu", "claude"):  # claude: a chat's Claude Code session (agent/claude_chat.py)
+        raise ValueError("agent must be 'gpu', 'cpu' or 'claude'")
 
     depth = 0
     if parent_id is not None:

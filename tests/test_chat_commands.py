@@ -223,11 +223,11 @@ def test_claude_prefix_is_stripped_and_plain_mentions_stay_local(con):
 
 def test_claude_mode_is_per_chat(con):
     assert "on" in h(con, "Claude on").text
-    assert jobs.get(con, h(con, "GPU temp?").job_id).senior
+    assert jobs.get(con, h(con, "GPU temp?").job_id).agent == "claude"  # a full Claude Code session
     other = c.handle(con, "GPU temp?", "!other", "$e", status=lambda: "", health=UP.get, now=1000.0)
-    assert not jobs.get(con, other.job_id).senior  # another chat is unaffected
+    assert jobs.get(con, other.job_id).agent == "gpu"  # another chat is unaffected
     assert "off" in h(con, "claude off").text
-    assert not jobs.get(con, h(con, "GPU temp?").job_id).senior
+    assert jobs.get(con, h(con, "GPU temp?").job_id).agent == "gpu"
 
 
 def test_claude_budget_command(con, tmp_path, monkeypatch):

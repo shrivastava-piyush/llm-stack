@@ -61,6 +61,18 @@
    unaffected. NOT tested: a real reboot; the hand-over from the owner's current session.
    Not covered: Tailscale is the only remote route; power, internet and hardware failures.
 
+7. Permissions (2026-12-16, owner: "it should rarely ask"): tools/policy.py rewritten. Reading never asks (also
+   pipes, chains, $(pgrep ..)); undoable changes run at once; one yes covers the rest of a task; irreversible or
+   secret-touching commands ask each time; the request says in plain words what changes. Replay of the 54 real
+   requests: 7 would ask (5 of those were test runs without a job), was 54. Dropped on the owner's decision: the
+   rule that every change asks after web content (still asks: irreversible, network, secrets, protected files).
+
+8. Claude chat (2026-12-16): "🟣 Claude" room = full Claude Code session (agent/claude_chat.py,
+   chat/claude_mode.py, chat/claude_live.py, llm-claude-worker.service); other chats keep the GPU + Claude mix.
+   Continues across restarts, takes messages mid-task, stop, files both ways, background work, copies of terminal
+   conversations (claude chats / claude open). Tested end to end with encryption on a throwaway server and test
+   accounts with the real CLI, incl. both services restarted mid-task. NOT yet tried by the owner in Element.
+
 ### Blocked on user
 - Second remote route that does not need Tailscale (Claude Remote Control): needs the owner's OK.
 - BIOS: "restore on AC power loss" = on, so the PC starts by itself after a power cut. UPS for short cuts.

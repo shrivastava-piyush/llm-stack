@@ -24,7 +24,8 @@ DOWN_MINUTES = 10
 RESTARTS_PER_HOUR = 3
 DISK_FREE_MIN = 0.05
 FAILED_JOBS_PER_HOUR = 5
-UNITS = ("llm-gpu-server", "llm-gpu-worker", "llm-cpu-server", "llm-cpu-worker", "llm-chat-bot", "llm-telemetry")
+UNITS = ("llm-gpu-server", "llm-gpu-worker", "llm-cpu-server", "llm-cpu-worker", "llm-chat-bot", "llm-claude-worker",
+         "llm-telemetry")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS alerts (

@@ -1,0 +1,17 @@
+[Unit]
+Description=llm-stack Claude chats (full Claude Code sessions for Element)
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/llm-stack
+# CLAUDE_CHAT_ARGS (permission mode, model) and CLAUDE_CHAT_DIR are the owner's choice, kept out of the repo
+EnvironmentFile=-%h/llm-data/claude-chat.env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/llm-stack/.venv/bin/python -m agent.claude_chat
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target

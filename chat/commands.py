@@ -18,9 +18,10 @@ from dataclasses import dataclass
 
 from contextlib import closing
 
-from agent import approvals, audit, jobs, usage_guard
+from agent import approvals, audit, claude_chat, jobs, usage_guard
 from agent import verify
 from agent.front import FRONT_SYSTEM, route
+from chat import claude_mode as full_claude
 from chat import memory
 from tools.policy import classify, effect
 
@@ -31,9 +32,9 @@ Commands:
   status         local models and today's use
   jobs           recent jobs
   cancel <id>    cancel a queued or running job
-Talk to Claude (on the PC) instead of the local model:
-  claude, <message>   this message only
-  claude on | off     every message in this chat (uses Claude's limited budget)
+Claude: the 🟣 Claude chat is a full Claude Code session on the PC. In any other chat:
+  claude, <message>   Claude answers this one message
+  claude on | off     make this chat a full Claude session too, or back
   claude budget       Claude usage and limits; change with e.g.
                       claude budget week 90 | 5h 95 | burst 30   (percent)"""
 
@@ -88,6 +89,7 @@ def init(con: sqlite3.Connection) -> None:
     jobs.init(con)
     approvals.init(con)
     memory.init(con)
+    claude_chat.init(con)
     con.execute(FILES_SCHEMA)
     con.execute(MODE_SCHEMA)
     con.execute(SCHEMA)
@@ -108,6 +110,11 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     now = time.time() if now is None else now
     msg = text.strip()
     word = msg.split(maxsplit=1)[0].lower() if msg else ""
+    plain = msg.lower().rstrip(".!")
+    if claude_mode(con, room_id) and plain not in ("claude off", "claude on", "status", "jobs") \
+            and not plain.startswith("claude budget"):
+        reply = full_claude.command(con, room_id, msg, now)
+        return Outgoing(reply) if reply is not None else to_claude(con, msg, room_id, event_id, now)
     if word in ("", "help", "?"):
         return Outgoing(HELP)
     if word == "status":
@@ -130,10 +137,9 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
                         f"{a.command}{extra}")
     if msg.lower().rstrip(".!") in ("claude on", "claude off"):
         on = msg.lower().rstrip(".!").endswith("on")
-        con.execute("INSERT INTO chat_modes (room_id, claude) VALUES (?, ?) ON CONFLICT(room_id) DO UPDATE SET"
-                    " claude = excluded.claude", (room_id, int(on)))
-        con.commit()
-        return Outgoing("🟣 **Claude mode on**: every message in this chat goes to Claude. Turn off with: claude off"
+        set_claude_mode(con, room_id, on)
+        return Outgoing("🟣 **Claude mode on**: this chat is now a full Claude Code session on your PC. Type **help** "
+                        "for its commands; turn off with **claude off**."
                         if on else "⚪ **Claude mode off**: the assistant picks the model again.")
     if msg.lower().startswith("claude budget"):
         return Outgoing(budget_command(msg[len("claude budget"):]))
@@ -148,7 +154,7 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     asked = ASK_CLAUDE.match(msg)
     if asked and msg[asked.end():].strip():
         msg = msg[asked.end():].strip()
-    why = "owner asked for Claude" if asked or claude_mode(con, room_id) else None
+    why = "owner asked for Claude" if asked else None
     senior = why is not None or wants_senior(con, room_id, msg)
     prompt = memory.prompt(con, room_id, msg)
     files = pending_files(con, room_id, now)
@@ -170,6 +176,30 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
                                               why or ("analysis or pushback" if senior else r.reason)))
     con.commit()
     return Outgoing("", job_id, quiet=True)
+
+
+def to_claude(con: sqlite3.Connection, msg: str, room_id: str, event_id: str, now: float) -> Outgoing:
+    """A message for this chat's Claude Code session. It remembers the chat itself, so only the text is sent."""
+    limit, window = CHAT_RATE_LIMIT
+    if recent_message_count(con, now, window) >= limit:
+        return Outgoing(f"rate limit: at most {limit} messages per {window / 60:.0f} minutes")
+    asked = ASK_CLAUDE.match(msg)
+    prompt = text = msg[asked.end():].strip() or msg if asked else msg
+    files = pending_files(con, room_id, now)
+    if files:
+        prompt += "\n\n(Files the owner just sent: " + ", ".join(str(p) for _, p in files) + ")"
+    job_id = jobs.submit(con, claude_chat.AGENT, prompt)
+    con.executemany("UPDATE chat_files SET job_id = ? WHERE id = ?", [(job_id, i) for i, _ in files])
+    con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text, route, route_reason)"
+                " VALUES (?,?,?,?,0,?,'claude','Claude chat')", (job_id, room_id, event_id, now, text))
+    con.commit()
+    return Outgoing("", job_id, quiet=True)
+
+
+def set_claude_mode(con: sqlite3.Connection, room_id: str, on: bool) -> None:
+    con.execute("INSERT INTO chat_modes (room_id, claude) VALUES (?, ?) ON CONFLICT(room_id) DO UPDATE SET"
+                " claude = excluded.claude", (room_id, int(on)))
+    con.commit()
 
 
 ASK_CLAUDE = re.compile(r"^(?:@?claude\s*[,:]|@claude\b|(?:ask|hey|hi) claude\b[,:]?)\s*", re.I)  # "claude, ..."
@@ -280,6 +310,8 @@ def finished(con: sqlite3.Connection) -> list[Finished]:
             text = job.result or ""
             if len(text) > MAX_REPLY_CHARS:
                 text = text[:MAX_REPLY_CHARS] + f"\n\n[cut at {MAX_REPLY_CHARS} characters]"
+        elif job.agent == claude_chat.AGENT:
+            text = "✋ Stopped." if job.status == "cancelled" else f"⚠️ {job.error or 'Claude gave no answer.'}"
         else:
             text = f"job {job_id} {job.status}" + (f": {job.error}" if job.error else "")
         out.append(Finished(job_id, room_id, event_id, text, bool(threaded)))
