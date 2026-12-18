@@ -36,3 +36,17 @@ def test_report_condenses_everything(tmp_path):
     assert "Claude: **1 calls**" in text
     assert "max **70 °C**" in text and "200 W avg" in text and "≈0.2 kWh" in text
     assert "**1 done**" in text and "🚨 **Alerts:** none ✅" in text
+
+
+def test_report_survives_chats_logged_before_routes(tmp_path):
+    from agent import audit
+    a = audit.connect(tmp_path / "audit.db")
+    usage_guard.init(a)
+    telemetry.init(a)
+    j = sqlite3.connect(":memory:")
+    commands.init(j)
+    for jid, route in ((1, None), (2, "gpu")):  # the first chats (2026-12-14) have no route
+        j.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, route) VALUES (?, 'r', 'e', 2000, ?)",
+                  (jid, route))
+    text = stats.report(a, j, stats.Period(1000.0, 1000.0 + 7 * 86400))
+    assert "chat routes: gpu 1 · unrecorded 1" in text

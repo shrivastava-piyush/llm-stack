@@ -78,7 +78,7 @@ def gpu(audit: sqlite3.Connection, p: Period) -> list[str]:
 def work(jobs_con: sqlite3.Connection, p: Period) -> list[str]:
     done, failed = one(jobs_con, "SELECT COALESCE(SUM(status = 'done'), 0), COALESCE(SUM(status = 'failed'), 0) "
                                  "FROM jobs WHERE updated >= ? AND updated < ?", (p.start, p.end))
-    routes = dict(jobs_con.execute("SELECT route, COUNT(*) FROM chat_jobs WHERE created >= ? AND created < ? "
+    routes = dict(jobs_con.execute("SELECT COALESCE(route, 'unrecorded'), COUNT(*) FROM chat_jobs WHERE created >= ? AND created < ? "
                                    "GROUP BY route", (p.start, p.end)).fetchall())
     blocked, = one(jobs_con, "SELECT COUNT(*) FROM jobs WHERE updated >= ? AND updated < ? AND result LIKE ?",
                    (p.start, p.end, UNVERIFIED + "%"))
