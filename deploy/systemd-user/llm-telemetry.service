@@ -1,0 +1,11 @@
+[Unit]
+Description=llm-stack GPU sampler (read-only nvidia-smi every minute -> audit.db; anomaly alerts)
+
+[Service]
+WorkingDirectory=%h/llm-stack
+ExecStart=%h/llm-stack/.venv/bin/python -m agent.telemetry
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target

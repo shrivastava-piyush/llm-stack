@@ -27,9 +27,11 @@
    energy, jobs, verification blocks, Claude usage) Mondays 09:00 + `stats` on demand; instant alerts only
    for extreme anomalies (GPU >= 83 °C 3 min, model down 10 min, 3+ restarts/h, disk < 5 %, 5+ failed
    jobs/h, Claude cap hit), once each, with "resolved". Needs a read-only GPU sampler (agent/telemetry.py).
-   STATUS: code + unit tests committed (agent/telemetry.py drafted by local Qwen, agent/anomalies.py,
-   chat/stats.py, bot posting); NOT deployed (no llm-telemetry unit yet), NOT tested live. To do: reuse
-   trials/telemetry.py parsing instead of the duplicate, add the systemd unit, live check.
+   STATUS (2026-12-17): live. llm-telemetry.service samples the GPU every minute into audit.db (first samples
+   checked). Fixed: the report crashed on chats logged before routes existed (route NULL, 10 rows from
+   2026-12-14), which would have broken Monday's report and `stats`. Kept both nvidia-smi parsers: the trial one
+   reads no load and fails on [N/A]; the agent one tolerates it. Alerts not triggered live (no test in the
+   owner's chat); covered by unit tests.
 2. Long-job mode: researched; edge cases and plan in docs/long-jobs-and-limits.md (durable stage runner,
    GPU slot for chat, budgeted Claude, big-data sandbox profile with DuckDB, analysis correctness).
    Found and fixed: jobs > 1 h ran twice (stale requeue ignored the owning worker).
