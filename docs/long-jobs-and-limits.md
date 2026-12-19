@@ -83,6 +83,45 @@ this PC, not from the happy path. Numbers marked (code) are from the repo, (meas
 Genuinely out of reach on this PC (no workaround): multi-TB joins at interactive speed, training large
 models, data that must stay in a cloud warehouse, real-time feeds at scale.
 
+### B, measured (2026-12-18, `trials/bigdata.py`)
+
+Real sandbox runs on data made by formula: events = 10M / 100M / 1B rows (Parquet 166 MiB / 1.7 GiB / 17 GiB),
+users = half as many rows, plus a 10M-row CSV (430 MiB). Profiles: chat = 2 GiB, 2 CPUs, 120 s; batch = 8 GiB,
+6 CPUs. Times in seconds (measured). OOM = killed at the memory limit.
+
+| Case | 100M chat | 100M batch | 1B chat | 1B batch |
+|---|---|---|---|---|
+| pandas: 3 columns of the table | OOM | crash (5.4 GiB) | OOM | OOM |
+| pandas: 430 MiB CSV (any size) | 3.7 (1.4 GiB peak) | 3.4 | same | same |
+| DuckDB group by 50M / 500M keys | 3.8 (spill 1.4 GiB) | 1.1 | 60 (spill 31 GiB) | 20 (spill 23 GiB) |
+| DuckDB exact distinct | 2.0 | 0.6 | 26 | 10 |
+| DuckDB approx distinct (HLL, ~1-9 % off) | 0.4 | 0.3 | 2.9 | 1.1 |
+| DuckDB full sort, write Parquet | 17 (spill 4 GiB) | 6.6 | OOM; with cap: timeout | 128 (spill 51 GiB) |
+| DuckDB join to users | 4.4 | 1.4 | OOM; with cap: 62 | 27 |
+| DuckDB window over all rows | 4.5 | 1.7 | 114 (near the limit) | 40 |
+| DuckDB skewed join (10x output) | out-of-memory error | 3.2 | error | error |
+| same, aggregated per key first | | | 4 | |
+| Polars streaming group by | OOM | 1.3 | OOM | OOM |
+
+Findings and what changed:
+1. pandas needs ~3.5x a CSV's size (measured: 430 MiB -> 1.4-1.8 GiB): the chat sandbox holds a ~500 MB CSV
+   at most. The python tool now says to use DuckDB beyond ~300 MB, and an OOM kill says the same.
+2. DuckDB's default memory limit (75 % of the container) let sorts and joins grow past the limit: killed.
+   At 60 % they spill in time. The sandbox image now sets 60 % on every DuckDB connection
+   (`deploy/sandbox/sitecustomize.py`); code that sets its own limit wins.
+3. Spill reaches ~3x the input (51 GiB for a 17 GiB sort). Temp files go to the job workspace on the NVMe
+   (TMPDIR, DuckDB's .tmp), never the 256 MB /tmp, and are removed after each run, also after a kill.
+   Disk bound (estimate from the 3x): ~500 GB of Parquet input with today's 1.6 TB free.
+4. Skewed joins fail in any profile: DuckDB cannot split one hot key. Fix in the query: aggregate each side
+   per key, then join (4 s at 1B rows). In the tool guidance.
+5. Polars cannot spill a high-cardinality group-by: use DuckDB for those.
+6. **Not deterministic by default:** float sums differed between runs and CPU counts (e.g. 71427863116.366 vs
+   .356) and LIMIT on tied rows returned different rows. Owner rule is deterministic results, so the guidance
+   says: DECIMAL or rounded money sums, ORDER BY with a tie-breaker.
+7. The chat profile's 120 s is the real wall for 1B-row work (sort, window). Batch handles them; which jobs
+   get batch comes with the durable long-job runner and the chat GPU slot (A6), so a 4-hour run never blocks
+   chat.
+
 ### C. Correctness of analyses
 
 | # | Edge case | Consequence |

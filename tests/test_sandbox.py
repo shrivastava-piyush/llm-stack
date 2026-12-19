@@ -100,3 +100,11 @@ def test_big_data_tools_spill_to_disk_and_leave_no_temp_files(tmp_path):
 def test_out_of_memory_says_what_to_do_instead(tmp_path):
     r = sb.run_code("x = bytearray(3 * 2**30)", Context(tmp_path))
     assert r.exit_code == 137 and "use duckdb" in r.output
+
+
+@needs_docker
+def test_duckdb_keeps_under_the_container_limit_unless_code_sets_its_own(tmp_path):
+    code = ("import duckdb\nq = \"SELECT current_setting('memory_limit')\"\n"
+            "print(duckdb.sql(q).fetchall()[0][0], duckdb.connect().execute(q).fetchone()[0],"
+            " duckdb.connect(config={'memory_limit': '500MB'}).execute(q).fetchone()[0], sep='|')")
+    assert sb.run_code(code, Context(tmp_path)).output.strip() == "1.1 GiB|1.1 GiB|476.8 MiB"  # 60 % of 2g

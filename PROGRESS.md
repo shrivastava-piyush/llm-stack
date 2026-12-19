@@ -75,6 +75,12 @@
    conversations (claude chats / claude open). Tested end to end with encryption on a throwaway server and test
    accounts with the real CLI, incl. both services restarted mid-task. NOT yet tried by the owner in Element.
 
+9. Big data without Spark (2026-12-18): measured in the real sandbox up to 1B rows (docs/long-jobs-and-limits.md,
+   "B, measured"). Sandbox image llm-sandbox:4: DuckDB 2.0.1, Polars 2.2.0, PyArrow 26.0.1; chat and batch
+   profiles; temp files spill to the workspace disk; DuckDB capped at 60 % of the container (stopped OOM kills);
+   tool guidance for pandas limits, skewed joins and deterministic sums. Open: which jobs get the batch profile
+   (with the long-job runner and the chat GPU slot).
+
 ### Blocked on user
 - Second remote route that does not need Tailscale (Claude Remote Control): needs the owner's OK.
 - NO REBOOTS until 2027-01-13 (owner, 2026-12-18): nothing that reboots or needs a reboot unless absolutely

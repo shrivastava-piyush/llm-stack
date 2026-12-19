@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from tools.base import Context, Tool, ToolError
 
-IMAGE = os.environ.get("LLM_SANDBOX_IMAGE", "llm-sandbox:3")
+IMAGE = os.environ.get("LLM_SANDBOX_IMAGE", "llm-sandbox:4")
 MAX_OUTPUT_CHARS = 20_000
 SPILL = ".spill"         # in the workspace (on disk): temp files of big sorts and joins, removed after the run
 
@@ -114,8 +114,12 @@ def python_tool(args: dict, ctx: Context) -> str:
 
 PYTHON_TOOL = Tool(
     name="python",
-    description=("Run Python 3.12 code in a sandbox with no network: numpy, pandas, and for files over ~100 MB duckdb "
-                 "(SQL directly on CSV/Parquet, larger than memory) or polars (lazy scans). "
+    description=("Run Python 3.12 code in a sandbox with no network: numpy, pandas, duckdb, polars. "
+                 "Big data (measured limits): pandas needs ~3.5x a CSV's size in memory, so for files over ~300 MB "
+                 "use duckdb SQL straight on the files (spills to disk; convert big CSVs to Parquet once). Polars "
+                 "cannot spill a group-by: use duckdb for many distinct keys. Same answer every run: aggregate "
+                 "money as DECIMAL or round sums, and give ORDER BY a tie-breaker (float sums and tied rows change "
+                 "with the CPU count). Skewed joins (one key in many rows): aggregate each side per key, then join. "
                  "The current folder is the job workspace: read input files and write results there. "
                  "Print what you need to see; only printed output comes back. Use this for every calculation."),
     parameters={"type": "object",
