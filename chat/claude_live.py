@@ -2,6 +2,7 @@
 and files (tables written by agent/claude_chat.py). Called from the bot's poll loop."""
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from nio import AsyncClient, UploadResponse
 
+from chat import audio
 from chat.formatting import rich
 
 SHOW_AFTER_S = 8.0   # quick answers need no progress message
@@ -63,8 +65,8 @@ async def progress(client: AsyncClient, send: Send, con: sqlite3.Connection, now
         con.commit()
 
 
-async def send_file(client: AsyncClient, send: Send, room: str, path: Path) -> bool:
-    """Upload (encrypted) and post one file; pictures show inline."""
+async def send_file(client: AsyncClient, send: Send, room: str, path: Path, reply: dict | None = None) -> bool:
+    """Upload (encrypted) and post one file; pictures show inline, audio gets a player. `reply`: relation fields."""
     data = path.read_bytes()
     mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
     r, keys = await client.upload(io.BytesIO(data), content_type="application/octet-stream", encrypt=True,
@@ -74,19 +76,24 @@ async def send_file(client: AsyncClient, send: Send, room: str, path: Path) -> b
         return False
     name = path.name.split("-", 2)[-1]  # without the time stamp of the sent/ folder
     kind = "m.image" if mime in ("image/png", "image/jpeg", "image/gif", "image/webp") else "m.file"
+    extra = (await asyncio.to_thread(audio.fields, path) if mime.startswith("audio/") else None) or {}
+    info = {"mimetype": mime, "size": len(data), **extra.pop("info", {})}
     sent = await send(room, "m.room.message", {
-        "msgtype": kind, "body": name, "filename": name, "info": {"mimetype": mime, "size": len(data)},
-        "file": {**keys, "url": r.content_uri}})
+        "msgtype": kind, "body": name, "filename": name, "file": {**keys, "url": r.content_uri}, **extra, "info": info, **(reply or {})})
     return bool(getattr(sent, "event_id", None))
 
 
-async def outgoing(client: AsyncClient, send: Send, con: sqlite3.Connection) -> None:
+async def outgoing(client: AsyncClient, send: Send, con: sqlite3.Connection,
+                   speak: Callable[[str, str, str], bool] = lambda key, room, text: False) -> None:
+    """`speak(key, room, text)` -> True if the bot takes a long message over as voice (and marks it sent)."""
     for i, room, kind, body in con.execute(
             "SELECT id, room_id, kind, body FROM claude_outgoing WHERE sent = 0 ORDER BY id").fetchall():
         if kind == "file":
             ok = Path(body).is_file() and await send_file(client, send, room, Path(body))
             if not ok:
                 await send(room, "m.room.message", rich(f"⚠️ I could not send the file {Path(body).name}; it is on the PC."))
+        elif speak(f"out:{i}", room, body):
+            continue
         else:
             r = await send(room, "m.room.message", rich(body))
             if not getattr(r, "event_id", None):
@@ -95,6 +102,6 @@ async def outgoing(client: AsyncClient, send: Send, con: sqlite3.Connection) -> 
         con.commit()
 
 
-async def update(client: AsyncClient, send: Send, con: sqlite3.Connection) -> None:
+async def update(client: AsyncClient, send: Send, con: sqlite3.Connection, speak=lambda key, room, text: False) -> None:
     await progress(client, send, con, time.time())
-    await outgoing(client, send, con)
+    await outgoing(client, send, con, speak)

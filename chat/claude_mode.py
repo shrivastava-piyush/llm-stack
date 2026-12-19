@@ -24,6 +24,8 @@ Just type. You can write again while it works, and send photos or files.
 - **claude model opus | sonnet | haiku | default**
 - **claude budget** – usage and limits
 - **claude, /compact** – Claude Code's own slash commands
+- **voice on | off** – long answers as voice messages
+- **text** – the last answer in writing
 - **status** – is the PC healthy"""
 MODELS = ("opus", "sonnet", "haiku", "fable")
 NEW = {"claude new", "new chat", "/new", "/clear", "claude, /clear", "claude /clear"}

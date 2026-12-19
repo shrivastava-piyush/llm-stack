@@ -7,6 +7,7 @@ dependencies = ["mcp>=2.3", "matrix-nio[e2e]>=0.25", "markdown>=3.7"]  # e2e: bu
 
 [project.optional-dependencies]
 dev = ["pytest"]
+voice = ["kokoro-onnx>=0.4.7"]  # spoken replies (chat/voice.py); model files in ~/llm-data/models/voice
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

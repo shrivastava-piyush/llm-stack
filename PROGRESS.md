@@ -81,6 +81,13 @@
    tool guidance for pandas limits, skewed joins and deterministic sums. Open: which jobs get the batch profile
    (with the long-job runner and the chat GPU slot).
 
+9. Spoken replies (2026-12-18, owner's rule): answers over 30 words go out as a voice message only, shorter ones as
+   text; "... in text" in a question or the command `text` gives the writing; `voice on | off` per chat. Off in the
+   Claude room. chat/voice.py: fixed rules turn Markdown into sentences (no model, so no fact changes), Kokoro
+   reads them on the CPU in its own process; any failure falls back to text. Commands, approvals, errors and the
+   dashboard stay text. Audio files now get a player (chat/audio.py). Checked end to end with encryption on a
+   throwaway server: trials/e2e_voice.py, 8/8. Playback on the owner's phone: to be confirmed by the owner.
+
 ### Blocked on user
 - Second remote route that does not need Tailscale (Claude Remote Control): needs the owner's OK.
 - NO REBOOTS until 2027-01-13 (owner, 2026-12-18): nothing that reboots or needs a reboot unless absolutely

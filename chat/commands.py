@@ -22,7 +22,7 @@ from agent import approvals, audit, claude_chat, jobs, usage_guard
 from agent import verify
 from agent.front import FRONT_SYSTEM, route
 from chat import claude_mode as full_claude
-from chat import memory
+from chat import memory, voice
 from tools.policy import classify, effect
 
 HELP = """Just type: the assistant picks the right model and tools itself.
@@ -35,6 +35,9 @@ Commands:
 Claude: the 🟣 Claude chat is a full Claude Code session on the PC. In any other chat:
   claude, <message>   Claude answers this one message
   claude on | off     make this chat a full Claude session too, or back
+Voice: answers over 30 words come as a voice message.
+  text                the last answer in writing ("... in text" in a question works too)
+  voice on | off      voice for long answers in this chat
   claude budget       Claude usage and limits; change with e.g.
                       claude budget week 90 | 5h 95 | burst 30   (percent)"""
 
@@ -67,7 +70,8 @@ FILE_WINDOW_S = 3600.0  # files sent in the last hour go with the next message
 MODE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS chat_modes (
     room_id TEXT PRIMARY KEY,
-    claude INTEGER NOT NULL DEFAULT 0   -- 1: every message in this chat goes to Claude (owner's choice)
+    claude INTEGER NOT NULL DEFAULT 0,  -- 1: every message in this chat goes to Claude (owner's choice)
+    voice INTEGER                       -- 0: long answers stay text; 1 or not set: spoken (chat/voice.py)
 )"""
 COLUMNS = {"threaded": "INTEGER NOT NULL DEFAULT 1", "user_text": "TEXT",  # added after the first version
            "route": "TEXT", "route_reason": "TEXT"}
@@ -92,6 +96,11 @@ def init(con: sqlite3.Connection) -> None:
     claude_chat.init(con)
     con.execute(FILES_SCHEMA)
     con.execute(MODE_SCHEMA)
+    if "voice" not in {row[1] for row in con.execute("PRAGMA table_info(chat_modes)")}:
+        try:
+            con.execute("ALTER TABLE chat_modes ADD COLUMN voice INTEGER")
+        except sqlite3.OperationalError:  # another service added it at the same moment
+            pass
     con.execute(SCHEMA)
     have = {row[1] for row in con.execute("PRAGMA table_info(chat_jobs)")}
     for col, decl in COLUMNS.items():
@@ -111,6 +120,12 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     msg = text.strip()
     word = msg.split(maxsplit=1)[0].lower() if msg else ""
     plain = msg.lower().rstrip(".!")
+    if plain in ("voice on", "voice off"):
+        set_voice(con, room_id, plain == "voice on")
+        return Outgoing(f"🔊 **Voice on**: answers over {voice.MAX_TEXT_WORDS} words come as a voice message."
+                        if plain == "voice on" else "💬 **Voice off**: all answers here are text.")
+    if plain in ("text", "full text", "text please", "as text", "in text"):
+        return Outgoing(last_answer(con, room_id) or "There is no earlier answer in this chat.")
     if claude_mode(con, room_id) and plain not in ("claude off", "claude on", "status", "jobs") \
             and not plain.startswith("claude budget"):
         reply = full_claude.command(con, room_id, msg, now)
@@ -229,6 +244,24 @@ def budget_command(args: str) -> str:
             f"({b.week_max:.0%} week, {b.five_hour_max:.0%} per 5 h)")
 
 
+def set_voice(con: sqlite3.Connection, room_id: str, on: bool) -> None:
+    con.execute("INSERT INTO chat_modes (room_id, voice) VALUES (?, ?) ON CONFLICT(room_id) DO UPDATE SET"
+                " voice = excluded.voice", (room_id, int(on)))
+    con.commit()
+
+
+def voice_setting(con: sqlite3.Connection, room_id: str) -> bool | None:
+    """The chat's voice choice; None: never set (long answers are spoken)."""
+    row = con.execute("SELECT voice FROM chat_modes WHERE room_id = ?", (room_id,)).fetchone()
+    return None if row is None or row[0] is None else bool(row[0])
+
+
+def last_answer(con: sqlite3.Connection, room_id: str) -> str | None:
+    row = con.execute("SELECT j.result FROM chat_jobs c JOIN jobs j ON j.id = c.job_id WHERE c.room_id = ? AND "
+                      "j.status = 'done' ORDER BY c.job_id DESC LIMIT 1", (room_id,)).fetchone()
+    return row[0][:MAX_REPLY_CHARS] if row and row[0] else None
+
+
 def claude_mode(con: sqlite3.Connection, room_id: str) -> bool:
     row = con.execute("SELECT claude FROM chat_modes WHERE room_id = ?", (room_id,)).fetchone()
     return bool(row and row[0])
@@ -296,6 +329,7 @@ class Finished:
     event_id: str
     text: str
     threaded: bool
+    speak: bool = False  # a long answer from a model: goes out as voice
 
 
 def finished(con: sqlite3.Connection) -> list[Finished]:
@@ -306,15 +340,18 @@ def finished(con: sqlite3.Connection) -> list[Finished]:
     out = []
     for job_id, room_id, event_id, threaded in rows:
         job = jobs.get(con, job_id)
+        question = con.execute("SELECT user_text FROM chat_jobs WHERE job_id = ?", (job_id,)).fetchone()[0] or ""
+        speak = False
         if job.status == "done":
             text = job.result or ""
+            speak = voice_setting(con, room_id) is not False and voice.wanted(text, question)
             if len(text) > MAX_REPLY_CHARS:
                 text = text[:MAX_REPLY_CHARS] + f"\n\n[cut at {MAX_REPLY_CHARS} characters]"
         elif job.agent == claude_chat.AGENT:
             text = "✋ Stopped." if job.status == "cancelled" else f"⚠️ {job.error or 'Claude gave no answer.'}"
         else:
             text = f"job {job_id} {job.status}" + (f": {job.error}" if job.error else "")
-        out.append(Finished(job_id, room_id, event_id, text, bool(threaded)))
+        out.append(Finished(job_id, room_id, event_id, text, bool(threaded), speak))
     return out
 
 

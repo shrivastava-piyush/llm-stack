@@ -17,7 +17,9 @@ import json
 import logging
 import os
 import sqlite3
+import tempfile
 import time
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 
@@ -29,7 +31,7 @@ from nio.api import RoomPreset, RoomVisibility
 from agent import anomalies, approvals, audit, jobs, usage_guard
 from agent.backends import default_backends
 from agent.mcp_server import status as model_status
-from chat import claude_live, commands, memory, stats
+from chat import claude_live, commands, memory, stats, voice
 from chat.formatting import rich
 
 HOMESERVER = os.environ.get("LLM_MATRIX_URL", "http://127.0.0.1:8008")
@@ -97,10 +99,48 @@ class Bot:
         commands.init(self.con)
         self.state = read_json(DIR / "state.json")
         self.state.setdefault("rooms", [])
+        self.speaking: dict[str, asyncio.Task] = {}  # voice messages being made (key: job or outgoing message)
+        self.voice_lock = asyncio.Lock()             # one at a time: each needs about 1.4 GB
 
     async def send(self, room_id: str, event_type: str, content: dict):
         """Send to a chat, encrypted if the chat is (the owner's own devices need no verification here)."""
         return await self.client.room_send(room_id, event_type, content, ignore_unverified_devices=True)
+
+    def speak_once(self, key: str, room: str, text: str, relation: dict, done: Callable[[], None]) -> None:
+        """Make and send a voice message in the background (text if that fails), then call done()."""
+        if key not in self.speaking:
+            task = self.speaking[key] = asyncio.create_task(self.speak(room, text, relation, done))
+            task.add_done_callback(lambda t: (self.speaking.pop(key, None), t.cancelled() or t.exception() is None
+                                              or log.error("voice reply %s failed: %s", key, t.exception())))
+
+    async def speak(self, room: str, text: str, relation: dict, done: Callable[[], None]) -> None:
+        sent = False
+        try:
+            await self.client.room_typing(room, True, timeout=120_000)
+            with tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "Voice message.ogg"
+                async with self.voice_lock:
+                    made = await asyncio.to_thread(voice.make, text, path)
+                sent = made and await claude_live.send_file(self.client, self.send, room, path, relation)
+        except Exception:  # noqa: BLE001 - whatever goes wrong, the owner gets the text
+            log.exception("voice message failed")
+        if not sent:
+            r = await self.send(room, "m.room.message", {**rich(text), **relation})
+            sent = bool(getattr(r, "event_id", None))
+        await self.client.room_typing(room, False)
+        if sent:  # else: the next poll tries again
+            done()
+
+    def speak_outgoing(self, key: str, room: str, text: str) -> bool:
+        """Claude's own long messages (background work that ended), spoken like its answers."""
+        if commands.voice_setting(self.con, room) is False or not voice.wanted(text, ""):
+            return False
+
+        def done() -> None:
+            self.con.execute("UPDATE claude_outgoing SET sent = 1 WHERE id = ?", (int(key.split(":")[1]),))
+            self.con.commit()
+        self.speak_once(key, room, text, {}, done)
+        return True
 
     async def ensure_stats_room(self) -> str:
         """The audit dashboard chat (weekly report and extreme-anomaly alerts), created once."""
@@ -282,11 +322,15 @@ class Bot:
                 if getattr(r, "event_id", None):
                     approvals.mark_announced(self.con, a.id)
             try:
-                await claude_live.update(self.client, self.send, self.con)
+                await claude_live.update(self.client, self.send, self.con, self.speak_outgoing)
             except Exception:  # noqa: BLE001 - live progress must never stop the answers
                 log.exception("Claude progress update failed")
             for f in commands.finished(self.con):
                 content = (thread_reply if f.threaded else direct_reply)(f.event_id, f.text)
+                if f.speak:
+                    self.speak_once(f"job:{f.job_id}", f.room_id, f.text, {"m.relates_to": content["m.relates_to"]},
+                                    lambda j=f.job_id: commands.mark_notified(self.con, j))
+                    continue
                 r = await self.send(f.room_id, "m.room.message", content)
                 if not f.threaded:
                     await self.client.room_typing(f.room_id, False)
@@ -299,6 +343,8 @@ class Bot:
         room = await self.ensure_room()
         await self.ensure_stats_room()
         await self.ensure_claude_room()
+        if (claude := self.state.get("claude_room")) and commands.voice_setting(self.con, claude) is None:
+            commands.set_voice(self.con, claude, False)  # owner: voice in all the other chats, not this one
         await self.client.sync(timeout=0, full_state=True)  # skip history: callbacks only see new events
         self.state["rooms"] = [rid for rid, r in self.client.rooms.items()  # chats shared with the owner now
                                if self.owner in r.users and rid not in (self.state.get("room_id"), self.state.get("stats_room"))]
