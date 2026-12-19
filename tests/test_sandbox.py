@@ -50,14 +50,16 @@ def test_runs_code_in_workspace_without_network(tmp_path):
 
 
 @needs_docker
-def test_errors_and_timeout(tmp_path):
+def test_errors_and_timeout(tmp_path, monkeypatch):
+    import types
     ctx = Context(tmp_path)
+    monkeypatch.setattr(sb, "uuid", types.SimpleNamespace(uuid4=lambda: types.SimpleNamespace(hex="pytesttimeout")))
     r = sb.run_code("raise ValueError('bad')", ctx)
     assert r.exit_code == 1 and "ValueError: bad" in r.output
     r = sb.run_code("import time; print('start', flush=True); time.sleep(30)", ctx, timeout_s=3)
     assert r.exit_code is None and "start" in r.output
     names = subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True).stdout
-    assert "llm-sbx-" not in names  # the timed-out container was killed
+    assert "llm-sbx-pytesttimeo" not in names  # the timed-out container was killed (others may run meanwhile)
 
 
 @pytest.mark.parametrize("code", ["import numpy as np\nx = np.random.normal(0, 1, 100)",
