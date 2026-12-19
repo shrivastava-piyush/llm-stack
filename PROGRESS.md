@@ -77,6 +77,9 @@
 
 ### Blocked on user
 - Second remote route that does not need Tailscale (Claude Remote Control): needs the owner's OK.
+- NO REBOOTS until 2027-01-13 (owner, 2026-12-18): nothing that reboots or needs a reboot unless absolutely
+  necessary. Pending updates that want one (libc6, dbus, gnome-shell) wait. The freeze watchdog (systemd 60 s)
+  stays on: it only reboots a PC that is already hung. Reboot test and power-cut drill after that date.
 - BIOS (owner away from the PC until further notice): "restore on AC power loss" = on, so the PC starts by itself after a power cut. UPS for short cuts.
 - tmux upgraded to 3.6a-2ubuntu0.3 (2026-12-18). The running console server still uses the old binary until
   `systemctl --user restart llm-console` (ends the console's Claude for a few seconds; do it when idle).
