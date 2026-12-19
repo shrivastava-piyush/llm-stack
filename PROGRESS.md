@@ -77,8 +77,9 @@
 
 ### Blocked on user
 - Second remote route that does not need Tailscale (Claude Remote Control): needs the owner's OK.
-- BIOS: "restore on AC power loss" = on, so the PC starts by itself after a power cut. UPS for short cuts.
-- tmux crash fixes: sudo apt install --only-upgrade tmux
+- BIOS (owner away from the PC until further notice): "restore on AC power loss" = on, so the PC starts by itself after a power cut. UPS for short cuts.
+- tmux upgraded to 3.6a-2ubuntu0.3 (2026-12-18). The running console server still uses the old binary until
+  `systemctl --user restart llm-console` (ends the console's Claude for a few seconds; do it when idle).
 - BIOS: only 8 of 16 cores online, SMT off (bare metal). Enable if intended (doubles data capacity).
 
 ### Open questions (need measurement; see the report's calibration list)
