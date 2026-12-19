@@ -74,3 +74,27 @@ def test_random_or_invented_data_is_refused(code, tmp_path):
 def test_real_analysis_code_is_not_refused():
     from tools.sandbox import refusal
     assert refusal("import pandas as pd\ndf = pd.read_csv('data/CCL_daily.csv')  # real prices\nprint(df.close.pct_change().std())") is None
+
+
+def test_profiles_set_limits_and_send_temp_files_to_disk(tmp_path):
+    chat = " ".join(sb.docker_command(Context(tmp_path), "n"))
+    batch = " ".join(sb.docker_command(Context(tmp_path), "n", profile=sb.BATCH))
+    assert "--memory 2g --memory-swap 2g --cpus 2" in chat and "--memory 8g --memory-swap 8g --cpus 6" in batch
+    assert "TMPDIR=/work/.spill" in chat and sb.BATCH.timeout_s > sb.CHAT.timeout_s
+
+
+@needs_docker
+def test_big_data_tools_spill_to_disk_and_leave_no_temp_files(tmp_path):
+    code = ("import duckdb, polars, pyarrow, tempfile, os\n"
+            "con = duckdb.connect(); con.execute(\"SET memory_limit='100MB'\")\n"
+            "print(con.execute(\"SELECT count(DISTINCT i * 7919 % 5000000) FROM range(20000000) t(i)\").fetchone()[0])\n"
+            "print(tempfile.gettempdir())\n")
+    r = sb.run_code(code, Context(tmp_path))
+    assert r.exit_code == 0 and r.output.split() == ["5000000", "/work/.spill"]
+    assert not (tmp_path / ".spill").exists()
+
+
+@needs_docker
+def test_out_of_memory_says_what_to_do_instead(tmp_path):
+    r = sb.run_code("x = bytearray(3 * 2**30)", Context(tmp_path))
+    assert r.exit_code == 137 and "use duckdb" in r.output

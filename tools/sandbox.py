@@ -8,17 +8,30 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import uuid
 from dataclasses import dataclass
 
 from tools.base import Context, Tool, ToolError
 
-IMAGE = os.environ.get("LLM_SANDBOX_IMAGE", "llm-sandbox:2")
-TIMEOUT_S = 120.0        # estimate: enough for pandas work on job-sized data
+IMAGE = os.environ.get("LLM_SANDBOX_IMAGE", "llm-sandbox:3")
 MAX_OUTPUT_CHARS = 20_000
-MEMORY = "2g"            # estimate, inside the PC's free RAM next to the CPU model
-CPUS = "2"
+SPILL = ".spill"         # in the workspace (on disk): temp files of big sorts and joins, removed after the run
+
+
+@dataclass(frozen=True)
+class Profile:
+    """Limits of one sandbox run. Numbers are choices (estimates of what fits), not measurements."""
+    name: str
+    memory: str
+    cpus: str
+    timeout_s: float
+
+
+CHAT = Profile("chat", "2g", "2", 120.0)        # quick answers, next to both models in RAM
+BATCH = Profile("batch", "8g", "6", 4 * 3600.0)  # long jobs: ~17 GiB RAM is free with both models loaded
+TIMEOUT_S = CHAT.timeout_s
 
 
 @dataclass(frozen=True)
@@ -27,12 +40,14 @@ class RunResult:
     output: str            # stdout and stderr, interleaved
 
 
-def docker_command(ctx: Context, name: str, image: str = IMAGE) -> list[str]:
+def docker_command(ctx: Context, name: str, image: str = IMAGE, profile: Profile = CHAT) -> list[str]:
+    """TMPDIR points into the workspace: Python's and Polars' temp files spill to disk, not to the small /tmp."""
     return ["docker", "run", "--rm", "-i", "--name", name,
             "--network", "none", "--read-only", "--tmpfs", "/tmp:rw,size=256m",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--memory", MEMORY, "--memory-swap", MEMORY, "--cpus", CPUS, "--pids-limit", "256",
-            "--user", f"{os.getuid()}:{os.getgid()}",
+            "--memory", profile.memory, "--memory-swap", profile.memory, "--cpus", profile.cpus,
+            "--pids-limit", "256", "--user", f"{os.getuid()}:{os.getgid()}",
+            "-e", f"TMPDIR=/work/{SPILL}", "-e", f"POLARS_TEMP_DIR=/work/{SPILL}", "-e", f"OMP_NUM_THREADS={profile.cpus}",
             "-v", f"{ctx.workspace.resolve()}:/work", "-w", "/work",
             image, "python", "-"]
 
@@ -45,16 +60,26 @@ def clip(text: str, limit: int = MAX_OUTPUT_CHARS) -> str:
     return f"{text[:half]}\n[... {len(text) - limit} chars cut ...]\n{text[-half:]}"
 
 
-def run_code(code: str, ctx: Context, timeout_s: float = TIMEOUT_S, image: str = IMAGE) -> RunResult:
+def run_code(code: str, ctx: Context, timeout_s: float | None = None, image: str = IMAGE,
+             profile: Profile = CHAT) -> RunResult:
     name = f"llm-sbx-{uuid.uuid4().hex[:12]}"
+    spill = ctx.workspace / SPILL
+    spill.mkdir(parents=True, exist_ok=True)
     try:
-        p = subprocess.run(docker_command(ctx, name, image), input=code, text=True,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout_s)
+        p = subprocess.run(docker_command(ctx, name, image, profile), input=code, text=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout_s or profile.timeout_s)
     except subprocess.TimeoutExpired as e:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30)  # kill + remove, synchronous
         partial = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         return RunResult(None, clip(partial))
-    return RunResult(p.returncode, clip(p.stdout))
+    finally:
+        shutil.rmtree(spill, ignore_errors=True)
+    out = p.stdout
+    if p.returncode == 137:  # SIGKILL from the kernel: the memory limit
+        out += (f"\n[killed: over the {profile.memory} memory limit. Do not load big data into pandas: use duckdb "
+                "(SQL straight on CSV/Parquet files, spills to disk) or polars lazy scans, and aggregate before "
+                "loading results.]")
+    return RunResult(p.returncode, clip(out))
 
 
 # Owner rules: deterministic only (no random numbers) and never invented data presented as real.
@@ -80,15 +105,17 @@ def python_tool(args: dict, ctx: Context) -> str:
         raise ToolError("code must be a non-empty string")
     if (why := refusal(code)) is not None:
         return why
-    r = run_code(code, ctx)
+    profile = BATCH if "batch" in ctx.flags else CHAT
+    r = run_code(code, ctx, profile=profile)
     if r.exit_code is None:
-        return f"timeout after {TIMEOUT_S:.0f} s (killed)\n{r.output}"
+        return f"timeout after {profile.timeout_s:.0f} s (killed)\n{r.output}"
     return f"exit {r.exit_code}\n{r.output}" if r.output else f"exit {r.exit_code} (no output)"
 
 
 PYTHON_TOOL = Tool(
     name="python",
-    description=("Run Python 3.12 code (numpy and pandas available) in a sandbox with no network. "
+    description=("Run Python 3.12 code in a sandbox with no network: numpy, pandas, and for files over ~100 MB duckdb "
+                 "(SQL directly on CSV/Parquet, larger than memory) or polars (lazy scans). "
                  "The current folder is the job workspace: read input files and write results there. "
                  "Print what you need to see; only printed output comes back. Use this for every calculation."),
     parameters={"type": "object",
