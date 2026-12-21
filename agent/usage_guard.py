@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import os
 import sqlite3
 import time
@@ -88,6 +89,15 @@ def save_budget(b: Budget, path: Path | None = None) -> None:
 
 
 def record(con: sqlite3.Connection, caller: str, r: ClaudeResult, now: float | None = None) -> None:
+    """Count one Claude call. A locked database loses the row (logged), never Claude's answer."""
+    try:
+        _insert(con, caller, r, now)
+    except sqlite3.OperationalError as e:
+        con.rollback()
+        logging.getLogger("agent.usage_guard").error("Claude call by %s not counted: %s", caller, e)
+
+
+def _insert(con: sqlite3.Connection, caller: str, r: ClaudeResult, now: float | None) -> None:
     now = time.time() if now is None else now
     con.execute("INSERT INTO claude_calls (ts, caller, ok, cost_usd, input_tokens, output_tokens, turns, duration_s,"
                 " error) VALUES (?,?,?,?,?,?,?,?,?)",

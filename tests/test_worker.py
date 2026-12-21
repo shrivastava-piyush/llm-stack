@@ -192,3 +192,54 @@ def test_unverified_analysis_is_not_delivered(backend, tmp_path, monkeypatch):
     result = jobs.get(con, jid).result
     assert result.startswith("⚠️ **I could not produce a verified result**") and "13.4%" in result  # named, not claimed
     assert "no real data" in result
+
+
+def test_a_job_that_crashes_does_not_take_the_worker_down(backend, tmp_path, monkeypatch):
+    from agent import worker
+    con = queue(tmp_path)
+    audit.connect(tmp_path / "audit.db").close()
+    bad, good = jobs.submit(con, "gpu", "bad"), jobs.submit(con, "gpu", "good")
+    real = worker.audit.audited_chat
+
+    def chat(acon, caller, *a, **k):
+        if caller == f"job:{bad}":
+            raise sqlite3.OperationalError("database is locked")
+        return real(acon, caller, *a, **k)
+    monkeypatch.setattr(worker.audit, "audited_chat", chat)
+    stop = threading.Event()
+    t = threading.Thread(target=run_forever, args=(tmp_path / "jobs.db", backend, tmp_path / "audit.db"),
+                         kwargs={"poll_s": 0.02, "stop": stop})
+    t.start()
+    for _ in range(200):
+        if jobs.get(con, good).status == "done" and jobs.get(con, bad).status == "failed":
+            break
+        threading.Event().wait(0.02)
+    alive = t.is_alive()
+    stop.set()
+    t.join(5)
+    job = jobs.get(con, bad)
+    assert alive and jobs.get(con, good).status == "done"
+    assert (job.status, job.attempts) == ("failed", 2) and "database is locked" in job.error
+
+
+def test_a_job_that_keeps_getting_cut_off_is_given_up(tmp_path):
+    con = queue(tmp_path)
+    jid = jobs.submit(con, "gpu", "poison")
+    for _ in range(jobs.MAX_RUNS):
+        assert jobs.claim(con, "gpu").id == jid
+        jobs.requeue_orphans(con, "gpu")  # the worker crashed and started again
+    assert jobs.claim(con, "gpu") is None
+    assert jobs.get(con, jid).status == "failed" and "3 tries" in jobs.get(con, jid).error
+
+
+def test_claude_answer_survives_a_locked_audit_db(tmp_path):
+    from agent import usage_guard
+    from agent.claude_cli import ClaudeResult
+    a = audit.connect(tmp_path / "a.db")
+    usage_guard.init(a)
+    a.execute("PRAGMA busy_timeout = 10")
+    other = sqlite3.connect(tmp_path / "a.db")
+    other.execute("BEGIN IMMEDIATE")
+    usage_guard.record(a, "handoff:1", ClaudeResult(True, "hi", 0.1, 1, 1, 1, 1.0))  # used to raise
+    other.rollback()
+    assert a.execute("SELECT COUNT(*) FROM claude_calls").fetchone() == (0,)

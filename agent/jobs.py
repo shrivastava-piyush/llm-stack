@@ -315,9 +315,15 @@ def requeue_stale(con: sqlite3.Connection, older_than_s: float, agent: str) -> i
     return cur.rowcount
 
 
+MAX_RUNS = 3
+
+
 def requeue_orphans(con: sqlite3.Connection, agent: str) -> int:
     """At worker start: jobs of this agent still marked running were cut off by a restart (one worker
-    per agent), so queue them again. Returns the number requeued."""
+    per agent), so queue them again. Returns the number requeued. One that was cut off MAX_RUNS times fails
+    instead: it is probably what crashes the worker (2026-12-20: one job crash-looped it 600 times)."""
+    con.execute("UPDATE jobs SET status = 'failed', error = ?, updated = ? WHERE status = 'running' AND agent = ?"
+                " AND attempts >= ?", (f"stopped after {MAX_RUNS} tries that were all cut off", _now(), agent, MAX_RUNS))
     cur = con.execute("UPDATE jobs SET status = 'queued', updated = ? WHERE status = 'running' AND agent = ?",
                       (_now(), agent))
     con.commit()

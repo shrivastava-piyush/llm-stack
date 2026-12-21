@@ -37,6 +37,7 @@ QUERY = [
 ]
 
 logger = logging.getLogger(__name__)
+MAX_BAD_ROUNDS = 5  # in a row: then exit, so systemd starts a clean process
 
 
 def to_float(val: str) -> float | None:
@@ -134,6 +135,7 @@ def main() -> None:
     init(con)
 
     last_prune_time = time.time()
+    bad_rounds = 0
     day_seconds = 86400
 
     logger.info(f"Starting telemetry agent. DB: {db_path}, Interval: {args.interval}s")
@@ -144,12 +146,16 @@ def main() -> None:
             rows = read_gpus()
             now = time.time()
             inserted = record(con, rows, now)
-            if not inserted:
-                logger.debug("No GPU samples this round.")
+            ok = inserted > 0
             try:
                 anomalies.evaluate(con, now)
             except Exception:  # noqa: BLE001 - a broken rule must not stop the sampling
+                con.rollback()  # an open transaction would lock audit.db for every other service
                 logger.exception("anomaly check failed")
+                ok = False
+            bad_rounds = 0 if ok else bad_rounds + 1
+            if bad_rounds >= MAX_BAD_ROUNDS:
+                raise SystemExit(f"{bad_rounds} rounds in a row failed: restarting")
 
             if now - last_prune_time > day_seconds:
                 pruned = prune(con, now)

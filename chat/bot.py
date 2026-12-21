@@ -178,6 +178,22 @@ class Bot:
         with closing(audit.connect()) as acon, closing(sqlite3.connect(self.db)) as jcon:
             return stats.report(acon, jcon, period)
 
+    async def check_sampler(self) -> None:
+        """Tell the owner once when the GPU sampler (which sends all other alerts) goes silent, and once when it is
+        back. Kept in state.json, not in audit.db: that file may be what is broken."""
+        room = self.state.get("stats_room")
+        if not room:
+            return
+        with closing(sqlite3.connect(f"file:{audit.DEFAULT_DB}?mode=ro", uri=True)) as con:
+            silent = anomalies.sampler_silent(con, time.time())
+        if silent == self.state.get("sampler_silent", False):
+            return
+        text = (f"🚨 **Alert:** the GPU sampler has recorded nothing for {anomalies.SILENT_MINUTES} minutes. Until it is "
+                "back there are no temperature or crash alerts." if silent else "✅ **Resolved:** the GPU sampler is recording again.")
+        if getattr(await self.send(room, "m.room.message", rich(text)), "event_id", None):
+            self.state["sampler_silent"] = silent
+            write_private(DIR / "state.json", self.state)
+
     async def post_dashboard(self) -> None:
         """Alerts as they happen; the weekly report on Monday from 09:00 (once per week, caught up if missed)."""
         room = self.state.get("stats_room")
@@ -311,6 +327,10 @@ class Bot:
     async def report_finished(self) -> None:
         while True:
             memory.maintain(self.con)  # keep each chat's notes up to date (CPU model)
+            try:
+                await self.check_sampler()
+            except Exception:  # noqa: BLE001
+                log.exception("sampler check failed")
             try:
                 await self.post_dashboard()
             except Exception:  # noqa: BLE001 - the dashboard must never stop answering chats

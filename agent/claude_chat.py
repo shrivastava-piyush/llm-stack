@@ -263,7 +263,10 @@ class Room:
         self.con.commit()
 
     def _on_result(self, e: dict) -> None:
-        self._record(e)
+        try:
+            self._record(e)
+        except sqlite3.OperationalError:  # losing one usage row is better than losing the answer
+            log.exception("usage of this turn not recorded")
         answered = [k for k, a in self.active.items() if a.seen]  # one not seen yet gets its own turn next
         waiting = [self.active.pop(k).job for k in answered]
         stopped, self.interrupted = self.interrupted is not None, None

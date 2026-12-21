@@ -79,3 +79,82 @@ def test_evaluate_runs_all_rules_without_hardware(con, tmp_path, monkeypatch):
     monkeypatch.setattr(an.shutil, "disk_usage", lambda p: U(1000, 100, 900))
     an.evaluate(con, NOW, jobs_db=tmp_path / "missing.db")
     assert an.to_announce(con) == []
+
+
+def test_checks_leave_no_open_connections(tmp_path, monkeypatch):
+    """2026-12-20: one connection leaked per minute until the sampler hit its limit and locked audit.db."""
+    import gc
+    import os
+    from agent import jobs
+    monkeypatch.setattr(an, "sample", lambda con, now: None)
+    con = sqlite3.connect(tmp_path / "audit.db")
+    telemetry.init(con)
+    path = tmp_path / "jobs.db"
+    j = sqlite3.connect(path)
+    jobs.init(j)
+    j.close()
+    gc.disable()
+    try:
+        for _ in range(3):
+            an.evaluate(con, 1000.0, path)
+        links = [os.path.realpath(f"/proc/self/fd/{f}") for f in os.listdir("/proc/self/fd")]
+        assert str(path) not in links
+    finally:
+        gc.enable()
+
+
+def test_a_locked_audit_db_does_not_break_answers(tmp_path):
+    from agent import audit
+    a = audit.connect(tmp_path / "a.db")
+    a.commit()
+    a.execute("PRAGMA busy_timeout = 10")
+    other = sqlite3.connect(tmp_path / "a.db")
+    other.execute("BEGIN IMMEDIATE")
+    audit.log_call(a, "job:1", "gpu")  # used to raise and crash the worker
+    other.rollback()
+    audit.log_call(a, "job:2", "gpu")
+    assert a.execute("SELECT caller FROM model_calls").fetchall() == [("job:2",)]
+
+
+def test_owner_is_told_once_when_the_sampler_goes_silent_and_when_it_is_back(tmp_path, monkeypatch):
+    import asyncio
+    import json
+    import time
+    from agent import audit
+    from chat import bot as botmod
+    db = tmp_path / "audit.db"
+    monkeypatch.setattr(audit, "DEFAULT_DB", db)
+    monkeypatch.setattr(botmod, "DIR", tmp_path)
+    con = sqlite3.connect(db)
+    telemetry.init(con)
+    b, sent = object.__new__(botmod.Bot), []
+    b.state = {"stats_room": "!s"}
+
+    async def send(room, kind, content):
+        sent.append(content["body"])
+        return type("R", (), {"event_id": "$1"})()
+    b.send = send
+    check = lambda: asyncio.run(b.check_sampler())  # noqa: E731
+    row = (0, 40.0, 20.0, 0.0, 1.0)
+    telemetry.record(con, [row], time.time() - 60)
+    check()
+    assert sent == []
+    con.execute("UPDATE gpu_samples SET ts = ts - 3600")
+    con.commit()
+    con.execute("BEGIN IMMEDIATE")  # also while another service holds the write lock
+    check(), check()
+    con.rollback()
+    assert len(sent) == 1 and "Alert" in sent[0]
+    assert json.loads((tmp_path / "state.json").read_text())["sampler_silent"] is True
+    telemetry.record(con, [row], time.time())
+    check(), check()
+    assert len(sent) == 2 and "Resolved" in sent[1]
+
+
+def test_sampler_exits_after_repeated_failures(tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["telemetry", "--db", str(tmp_path / "a.db"), "--interval", "0"])
+    monkeypatch.setattr(telemetry, "read_gpus", lambda: [])
+    monkeypatch.setattr(an, "evaluate", lambda con, now: None)
+    monkeypatch.setattr(telemetry.signal, "signal", lambda *a: None)
+    with pytest.raises(SystemExit, match="5 rounds"):
+        telemetry.main()

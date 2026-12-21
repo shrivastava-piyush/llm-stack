@@ -88,6 +88,13 @@
    dashboard stay text. Audio files now get a player (chat/audio.py). Checked end to end with encryption on a
    throwaway server: trials/e2e_voice.py, 8/8. Playback on the owner's phone: to be confirmed by the owner.
 
+10. Outage 2026-12-20 (chats broken 16:23-23:15, GPU history missing from 03:25): agent/anomalies.py opened jobs.db every minute
+   with `with sqlite3.connect()`, which never closes; the sampler ran out of file descriptors in the middle of a write and
+   kept audit.db locked, so the GPU worker crash-looped (~600 restarts). Fixed: closing(), rollback on errors, a locked
+   audit.db loses a log row instead of the answer, the sampler exits after 5 bad rounds (systemd restarts it), and the
+   chat bot itself warns when no GPU sample arrives for 10 minutes.
+   Also: a job that raises fails after 2 tries without stopping the worker; one cut off 3 times is given up.
+
 ### Blocked on user
 - Second remote route that does not need Tailscale (Claude Remote Control): needs the owner's OK.
 - NO REBOOTS until 2027-01-13 (owner, 2026-12-18): nothing that reboots or needs a reboot unless absolutely

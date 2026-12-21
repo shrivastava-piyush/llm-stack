@@ -1,6 +1,7 @@
 """Audit trail of model calls in SQLite (~/llm-data/audit.db; never in the repo)."""
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import time
@@ -9,6 +10,8 @@ from pathlib import Path
 from agent.backends import Backend, BackendError, Reply, chat
 
 DEFAULT_DB = Path(os.environ.get("LLM_AUDIT_DB", Path.home() / "llm-data/audit.db"))
+
+log = logging.getLogger("agent.audit")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS model_calls (
@@ -36,7 +39,15 @@ def connect(path: Path = DEFAULT_DB) -> sqlite3.Connection:
 
 def log_call(con: sqlite3.Connection, caller: str, backend: str,
              reply: Reply | None = None, error: str | None = None) -> None:
-    r = reply
+    """One audit row. A locked database loses the row (logged), never the answer or the service."""
+    try:
+        _insert(con, caller, backend, reply, error)
+    except sqlite3.OperationalError as e:
+        con.rollback()
+        log.error("audit row for %s lost: %s", caller, e)
+
+
+def _insert(con: sqlite3.Connection, caller: str, backend: str, r: Reply | None, error: str | None) -> None:
     con.execute(
         "INSERT INTO model_calls (ts, caller, backend, model, prompt_tokens, completion_tokens,"
         " cached_tokens, latency_s, gen_tps, ok, error) VALUES (?,?,?,?,?,?,?,?,?,?,?)",

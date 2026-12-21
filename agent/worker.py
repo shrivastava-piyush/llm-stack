@@ -200,7 +200,16 @@ def run_forever(
             if backend.health() != "ok":  # loading or restarting: don't burn job attempts
                 stop.wait(poll_s)
                 continue
-            job_id = run_once(con, backend, audit_con)
+            try:
+                job_id = run_once(con, backend, audit_con)
+            except Exception as e:  # noqa: BLE001 - one bad job must not take the worker (and every chat) down
+                logging.exception("job crashed")
+                con.rollback()
+                audit_con.rollback()
+                for (i,) in con.execute("SELECT id FROM jobs WHERE status = 'running' AND agent = ?",
+                                        (backend.name,)).fetchall():
+                    jobs.fail(con, i, f"internal error ({type(e).__name__}: {e})"[:300], retry=True)
+                job_id = None
             if job_id is None:
                 stop.wait(poll_s)
     finally:

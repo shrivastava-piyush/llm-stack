@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import time
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from agent.backends import default_backends
 GPU_HOT_C = 83.0           # estimate: RTX 3090 starts throttling around here
 GPU_HOT_SAMPLES = 3        # consecutive one-minute samples
 DOWN_MINUTES = 10
+SILENT_MINUTES = 10        # no GPU sample for this long: the sampler itself is broken
 RESTARTS_PER_HOUR = 3
 DISK_FREE_MIN = 0.05
 FAILED_JOBS_PER_HOUR = 5
@@ -126,6 +128,15 @@ def claude_cap(con: sqlite3.Connection, now: float) -> list[Finding]:
     return [Finding("claude_cap", f"💳 Claude is blocked: {why}")] if why else []
 
 
+def sampler_silent(con: sqlite3.Connection, now: float) -> bool:
+    """Checked by the chat bot, not the sampler: a broken sampler cannot report itself. Only reads."""
+    try:
+        (last,) = con.execute("SELECT MAX(ts) FROM gpu_samples").fetchone()
+    except sqlite3.OperationalError:  # no table, or locked for good: nothing is being recorded
+        return True
+    return last is None or now - last > SILENT_MINUTES * 60
+
+
 # --- alert bookkeeping ----------------------------------------------------------------------------------
 
 def update(con: sqlite3.Connection, findings: list[Finding], now: float) -> None:
@@ -147,7 +158,7 @@ def evaluate(con: sqlite3.Connection, now: float | None = None, jobs_db: Path = 
     sample(con, now)
     findings = gpu_hot(con, now) + model_down(con, now) + crash_loop(con, now) + disk_low() + claude_cap(con, now)
     if jobs_db.exists():
-        with sqlite3.connect(jobs_db) as jcon:
+        with closing(sqlite3.connect(jobs_db)) as jcon:  # "with connect()" alone never closes it
             findings += jobs_failing(jcon, now)
     update(con, findings, now)
 
