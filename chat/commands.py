@@ -311,7 +311,7 @@ def approval_prompt(a: approvals.Approval) -> str:
     covers = ("This one can't be undone or touches private data, so I ask each time. **yes all** stops that for "
               "this task.") if risky else "One **yes** covers the rest of this task."
     return (f"🔐 **OK to do this?** {effect(a.command)}\n\n**Why:** {a.reason}\n\nReply **yes** or **no**. {covers} "
-            f"No answer in {approvals.WAIT_S / 60:.0f} min means no.\n\nExact command:\n{fence}\n{a.command}\n{fence}")
+            f"No answer in {approvals.WAIT_S / 60:.0f} min means no, and I finish without it.\n\nExact command:\n{fence}\n{a.command}\n{fence}")
 
 
 def job_list(con: sqlite3.Connection, n: int = 10) -> str:

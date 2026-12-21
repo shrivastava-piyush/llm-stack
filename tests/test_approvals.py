@@ -47,7 +47,7 @@ def test_run_command_only_after_approval(tmp_path):
     cmd = {"command": f"rm {target} && echo removed", "reason": "test"}
     asked = []
     deny = Context(tmp_path, approve=lambda c, r: asked.append((c, r)) or "denied")
-    assert reg.call("run_command", cmd, deny).startswith("not run: the owner's answer was 'denied'")
+    assert reg.call("run_command", cmd, deny).startswith("not run: the owner said no")
     assert target.exists() and asked == [(cmd["command"], "test")]
     assert reg.call("run_command", cmd, Context(tmp_path)) == "error: no owner available to approve commands here"
     assert reg.call("run_command", cmd, Context(tmp_path, approve=lambda c, r: "approved")) == "exit 0\nremoved"
@@ -112,3 +112,36 @@ def test_a_no_grants_nothing(con):
     ap.request(con, 7, "kill 99", "stuck")
     ap.decide_oldest(con, False)
     assert ap._get(con, ap.request(con, 7, "mkdir x", "r")).status == "pending"
+
+
+def test_an_unanswered_request_is_not_repeated_in_the_same_job(con):
+    """2026-12-19: three unanswered download requests took a whole 30-minute task."""
+    a = ap.request(con, 118, "curl -L https://x/a.gz -o data/a.gz", "data")
+    ticks = itertools.count(0, 1)
+    assert ap.wait(con, a, timeout_s=2, clock=lambda: next(ticks), sleep=lambda _: None) == "expired"
+    b = ap.request(con, 118, "curl -L https://x/a.gz -o /tmp/a.gz", "again")
+    no_sleep = lambda _: pytest.fail("must not wait")  # noqa: E731
+    assert ap.wait(con, b, sleep=no_sleep) == "skipped" and not ap.has_pending(con)
+    c = ap.request(con, 119, "curl -L https://x/a.gz -o data/a.gz", "the owner's next question may ask")
+    assert [x.id for x in ap.pending_unannounced(con)][-1] == c
+    assert "without" in ap.refusal("skipped") and "away" in ap.refusal("expired")
+
+
+def test_a_no_stops_that_command_and_two_noes_stop_all(con):
+    ap.request(con, 1, "rm  a", "x")
+    ap.decide_oldest(con, False)
+    ap.request(con, 1, "rm a", "same command")
+    assert not ap.has_pending(con)
+    ap.request(con, 1, "rm b", "another one may ask")
+    assert ap.decide_oldest(con, False).command == "rm b"
+    ap.request(con, 1, "rm c", "x")
+    assert not ap.has_pending(con)
+
+
+def test_yes_all_still_wins(con):
+    ap.request(con, 1, "rm a", "x")
+    ap.decide_oldest(con, False)
+    ap.request(con, 1, "rm b", "x")
+    ap.decide_oldest(con, True, rest_of_job=True)
+    n = ap.request(con, 1, "rm a", "x")
+    assert ap.wait(con, n) == "approved"

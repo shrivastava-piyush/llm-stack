@@ -95,6 +95,10 @@
    chat bot itself warns when no GPU sample arrives for 10 minutes.
    Also: a job that raises fails after 2 tries without stopping the worker; one cut off 3 times is given up.
 
+11. Unanswered approvals (2026-12-20): job 118 asked three times for the same download; each wait took 10 minutes until
+   Claude's 30-minute limit ended the task. Now one unanswered request (or two noes, or a no to the same command) settles
+   it for that job: later requests are refused at once and the model is told to finish without and say what is missing.
+
 ### Blocked on user
 - Second remote route that does not need Tailscale (Claude Remote Control): needs the owner's OK.
 - NO REBOOTS until 2027-01-13 (owner, 2026-12-18): nothing that reboots or needs a reboot unless absolutely

@@ -82,7 +82,7 @@ def work(jobs_con: sqlite3.Connection, p: Period) -> list[str]:
                                    "GROUP BY route", (p.start, p.end)).fetchall())
     blocked, = one(jobs_con, "SELECT COUNT(*) FROM jobs WHERE updated >= ? AND updated < ? AND result LIKE ?",
                    (p.start, p.end, UNVERIFIED + "%"))
-    asked, auto = one(jobs_con, "SELECT COALESCE(SUM(status NOT IN ('auto')), 0), COALESCE(SUM(status = 'auto'), 0) "
+    asked, auto = one(jobs_con, "SELECT COALESCE(SUM(status NOT IN ('auto', 'skipped')), 0), COALESCE(SUM(status = 'auto'), 0) "
                                 "FROM approvals WHERE created >= ? AND created < ?", (p.start, p.end))
     route_txt = " · ".join(f"{k} {v}" for k, v in sorted(routes.items())) or "none"
     return ["🧠 **Work**",

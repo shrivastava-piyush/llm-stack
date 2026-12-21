@@ -10,6 +10,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from agent.approvals import refusal
 from tools.base import Context, Tool, ToolError
 from tools.policy import classify
 from tools.sandbox import clip
@@ -59,7 +60,7 @@ def run_command(args: dict, ctx: Context) -> str:
             raise ToolError("no owner available to approve commands here")
         status = ctx.approve(command, str(reason or "(no reason given)"))
         if status != "approved":
-            return f"not run: the owner's answer was '{status}'. Do not retry the same command unless asked."
+            return refusal(status)
     elif ctx.log_auto is not None:
         ctx.log_auto(command, f"{kind}: {reason or ''}".strip())
     try:

@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS approvals (
     command TEXT NOT NULL,
     reason TEXT NOT NULL,
     created REAL NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending',  -- pending | approved | denied | expired | auto (policy, logged)
+    status TEXT NOT NULL DEFAULT 'pending',  -- pending | approved | denied | expired | skipped (not asked again) | auto (policy, logged)
     announced INTEGER NOT NULL DEFAULT 0,
     decided REAL
 )"""
@@ -29,6 +29,18 @@ CREATE TABLE IF NOT EXISTS approval_grants (
     everything INTEGER NOT NULL DEFAULT 1   -- 1 "yes all"; 0 plain "yes": risky commands still ask
 )"""
 WAIT_S = 600.0  # estimate: how long a tool waits for the owner before giving up
+MAX_NO = 2      # after this many "no" answers in a job, it stops asking
+
+REFUSED = {
+    "denied": "the owner said no",
+    "expired": f"the owner did not answer within {WAIT_S / 60:.0f} minutes, so they are away",
+    "skipped": "the owner already said no or did not answer earlier in this task, so they were not asked again"}
+
+
+def refusal(status: str) -> str:
+    """What the model is told when a command may not run."""
+    return (f"not run: {REFUSED.get(status, status)}. Do not try this again in another form. Finish the task without "
+            "it as well as you can, and tell the owner in one line what was left out and why.")
 
 
 @dataclass(frozen=True)
@@ -65,19 +77,29 @@ def _get(con: sqlite3.Connection, approval_id: int) -> Approval:
                                  (approval_id,)).fetchone())
 
 
+def _settled(con: sqlite3.Connection, job_id: int, command: str) -> bool:
+    """True if asking again is pointless: the owner is away (one request expired), said no MAX_NO times, or said
+    no to this very command. Each unanswered request costs WAIT_S (2026-12-19: three in a row ate a whole task)."""
+    rows = con.execute("SELECT status, command FROM approvals WHERE job_id = ? AND status IN ('denied', 'expired')",
+                       (job_id,)).fetchall()
+    return (any(s == "expired" for s, _ in rows) or len(rows) >= MAX_NO
+            or " ".join(command.split()) in {" ".join(c.split()) for _, c in rows})
+
+
 def request(con: sqlite3.Connection, job_id: int, command: str, reason: str, now: float | None = None,
             risky: bool = False) -> int:
     """Ask the owner about a command in one of their jobs; approved at once (not announced) if they already
-    said yes in that job. Risky commands (tools/policy.py) are covered only by "yes all". Only jobs can ask: anything without a job id (tests, trials) is refused."""
+    said yes in that job. Risky commands (tools/policy.py) are covered only by "yes all". Only jobs can ask: anything without a job id (tests, trials) is refused. After an unanswered request or repeated noes the job gets "skipped" at once instead."""
     if job_id is None:
         raise ValueError("approval requests need the owner's job id")
     now = time.time() if now is None else now
     grant = con.execute("SELECT everything FROM approval_grants WHERE job_id = ?", (job_id,)).fetchone()
     granted = grant is not None and (bool(grant[0]) or not risky)
+    status = "approved" if granted else "skipped" if _settled(con, job_id, command) else "pending"
+    asks = status == "pending"
     cur = con.execute("INSERT INTO approvals (job_id, command, reason, created, status, announced, decided)"
                       " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                      (job_id, command, reason, now, "approved" if granted else "pending", int(granted),
-                       now if granted else None))
+                      (job_id, command, reason, now, status, int(not asks), None if asks else now))
     con.commit()
     return cur.lastrowid
 

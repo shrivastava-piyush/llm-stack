@@ -12,6 +12,7 @@ import shutil
 import time
 from pathlib import Path
 
+from agent.approvals import refusal
 from tools.base import Context, Tool, ToolError
 
 TRASH = Path(os.environ.get("LLM_TRASH", Path.home() / ".local/share/llm-trash"))
@@ -60,7 +61,7 @@ def _allowed(path: Path, action: str, reason: str, ctx: Context) -> str | None:
     if ctx.approve is None:
         raise ToolError(f"{path}: needs the owner's approval and no owner is available here")
     status = ctx.approve(f"{action} {path}", reason)
-    return None if status == "approved" else f"not done: {path} is protected and the owner's answer was '{status}'."
+    return None if status == "approved" else f"not done: {path} is protected; {refusal(status)}"
 
 
 def delete_path(args: dict, ctx: Context) -> str:
