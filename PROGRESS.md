@@ -334,6 +334,13 @@
 - Travel: Element was blocked in India (MeitY, May 2023, Section 69A; challenged in court, current status
   unverified). Backup client: a web client served from this PC over Tailscale (no app store needed).
 
+- 2026-12-21 Claude blocks (owner: Claude must not decide what can be worked on): when Claude Code reports
+  `model_refusal_no_fallback` with category `frontier_llm`, a Claude chat hands the message to the GPU model
+  (agent/claude_chat.py hand_to_local; local_only, answer labelled). Other categories are reported, not handed
+  over. A polite refusal in plain text is not detected. `private on` in a chat: its jobs are local_only and
+  tools/escalate.py never calls Claude for them. Tested with a simulated block + the real GPU model; no real
+  block has been seen yet.
+
 ### Blocked on user
 
 - Optional: one benchmark at 300 W cap to measure what the 200 W cap costs (`! sudo nvidia-smi -pl 300`, then back to 200).

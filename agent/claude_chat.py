@@ -26,11 +26,11 @@ import time
 import uuid
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from agent import audit, jobs, usage_guard
-from agent.claude_cli import Limits, claude_bin, parse_limits, parse_result
+from agent.claude_cli import Limits, Refusal, claude_bin, parse_limits, parse_refusal, parse_result
 
 AGENT = "claude"
 POLL_S = 1.0
@@ -40,6 +40,8 @@ STOP_GRACE_S = 15.0       # after an interrupt, before the process is killed
 CLOSE_S = 4.0
 MAX_STEPS_SHOWN = 4
 MAX_RUNS = 3              # runs of one message that restarts keep cutting off
+LOCAL_TAKES_OVER = {"frontier_llm"}  # blocks after which the GPU model gets the message (owner, 2026-12-21)
+BLOCKED = "Claude blocked"  # route_reason of those jobs: chat/commands.py labels their answers
 CWD = Path(os.environ.get("CLAUDE_CHAT_DIR", Path.home()))  # like the terminal: same memory and settings
 ARGS = os.environ.get("CLAUDE_CHAT_ARGS", "--permission-mode auto")
 log = logging.getLogger("agent.claude_chat")
@@ -172,6 +174,7 @@ class Room:
         self.active: dict[str, Active] = {}
         self.background = False
         self.interrupted: float | None = None
+        self.refusal: Refusal | None = None  # in the current turn
         self.cost = 0.0
         self.limits: Limits | None = None
         self.errors: list[str] = []
@@ -234,7 +237,10 @@ class Room:
 
     def _on_event(self, e: dict) -> None:
         kind = e.get("type")
-        if kind == "system" and e.get("subtype") == "init" and not self.session.started:
+        if refusal := parse_refusal(e):
+            log.warning("%s: %s", self.room_id, refusal)
+            self.refusal = refusal
+        elif kind == "system" and e.get("subtype") == "init" and not self.session.started:
             self.session.started, self.session.fork_from = True, None
             self.con.execute("UPDATE claude_sessions SET started = 1, fork_from = NULL WHERE room_id = ? AND"
                              " session_id = ?", (self.room_id, self.session.session_id))
@@ -270,6 +276,7 @@ class Room:
         answered = [k for k, a in self.active.items() if a.seen]  # one not seen yet gets its own turn next
         waiting = [self.active.pop(k).job for k in answered]
         stopped, self.interrupted = self.interrupted is not None, None
+        refusal, self.refusal = self.refusal, None
         r = parse_result(json.dumps(e))
         self._collect_files()
         open_jobs = [j for j in waiting if jobs.get(self.con, j.id).status == "running"]
@@ -277,6 +284,13 @@ class Room:
             if not waiting and r.ok and not stopped:  # Claude's own follow-up, e.g. background work ended
                 outgoing(self.con, self.room_id, "text", r.text)
             return
+        if refusal and not refusal.fallback and not stopped:
+            if refusal.category in LOCAL_TAKES_OVER:
+                hand_to_local(self.con, self.room_id, open_jobs, refusal)
+                return
+            r = replace(r, ok=False, error=f"{refusal}. Nothing else was tried.")
+        elif refusal and r.ok:
+            r = replace(r, text=f"⚠️ _{refusal}; {refusal.fallback} answered instead._\n\n{r.text}")
         for j in open_jobs[:-1]:  # several messages, one answer: it goes under the newest
             self.con.execute("UPDATE chat_jobs SET notified = 1 WHERE job_id = ?", (j.id,))
             jobs.finish(self.con, j.id, "(answered together with the next message)")
@@ -397,6 +411,31 @@ class Room:
 def outgoing(con: sqlite3.Connection, room_id: str, kind: str, body: str) -> None:
     con.execute("INSERT INTO claude_outgoing (room_id, kind, body) VALUES (?, ?, ?)", (room_id, kind, body))
     con.commit()
+
+
+def hand_to_local(con: sqlite3.Connection, room_id: str, blocked: list[jobs.Job], why: Refusal) -> int:
+    """Claude's safeguards stopped these messages: the GPU model answers them instead, and the chat is told."""
+    from agent.front import front_system
+    from chat import memory  # imported here: chat.commands imports this module
+    ids = [j.id for j in blocked]
+    marks = ",".join("?" * len(ids))
+    files = {Path(p).name: Path(p) for (p,) in con.execute(
+        f"SELECT path FROM chat_files WHERE job_id IN ({marks}) ORDER BY id", ids) if Path(p).is_file()}
+    prompt = memory.prompt(con, room_id, "\n\n".join(j.prompt for j in blocked))
+    if files:
+        prompt += "\n\n(The owner sent these files; they are in your workspace: " + ", ".join(files) + ")"
+    folder = memory.room_folder(room_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    job_id = jobs.submit(con, "gpu", prompt, system=front_system(claude=False), tools=True,
+                         files=tuple(files.values()), shared_workspace=folder, local_only=True)
+    con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text, route, route_reason)"
+                " SELECT ?, room_id, event_id, ?, 0, user_text, 'gpu', ? FROM chat_jobs WHERE job_id = ?",
+                (job_id, time.time(), f"{BLOCKED}: {why.category}", ids[-1]))
+    con.execute(f"UPDATE chat_jobs SET notified = 1 WHERE job_id IN ({marks})", ids)
+    outgoing(con, room_id, "text", f"⛔ **{why}.** Your GPU model is working on it now.")
+    for i in ids:
+        jobs.fail(con, i, f"{why}; the GPU model took over (job {job_id})")
+    return job_id
 
 
 def rooms_waiting(con: sqlite3.Connection) -> list[str]:

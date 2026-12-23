@@ -63,6 +63,8 @@ def senior_prompt(ctx: Context, reason: str) -> str:
 def hand_to_claude(args: dict, ctx: Context, run=run_claude, audit_db: Path | None = None) -> str:
     if not ctx.task:
         raise ToolError("no task to hand over")
+    if "local_only" in ctx.flags:  # the one place every hand-off passes: nothing of this job reaches Claude
+        return "Claude is not used for this task (it stays on this PC). Do the task yourself as well as you can."
     reason = str(args.get("reason") or "complex task")
     with closing(audit.connect(audit_db or AUDIT_DB)) as con:
         usage_guard.init(con)

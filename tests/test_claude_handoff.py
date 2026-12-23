@@ -89,3 +89,18 @@ def test_builtin_web_tools_are_enabled_and_allowed():
     assert cmd[cmd.index("--tools") + 1] == "WebSearch,WebFetch"
     assert cmd[cmd.index("--allowedTools") + 1] == "mcp__a__b,WebSearch,WebFetch"
     assert build_command("x", None)[build_command("x", None).index("--tools") + 1] == ""  # none by default
+
+
+def test_a_block_is_a_failure_even_if_the_result_looks_fine():
+    lines = [{"type": "system", "subtype": "model_refusal_no_fallback", "original_model": "m",
+              "api_refusal_category": "frontier_llm"}, {"type": "result", "subtype": "success", "result": "sorry"}]
+    r = parse_result("\n".join(json.dumps(x) for x in lines))
+    assert not r.ok and r.error == "m blocked this (LLM research)"
+
+
+def test_a_local_only_job_never_reaches_claude(tmp_path):
+    ctx = Context(tmp_path, task="secret idea", job_id=1)
+    ctx.flags.add("local_only")
+    called = []
+    out = hand_to_claude({"reason": "r"}, ctx, run=lambda *a, **k: called.append(1), audit_db=tmp_path / "a.db")
+    assert out.startswith("Claude is not used") and not called

@@ -243,3 +243,15 @@ def test_claude_answer_survives_a_locked_audit_db(tmp_path):
     usage_guard.record(a, "handoff:1", ClaudeResult(True, "hi", 0.1, 1, 1, 1, 1.0))  # used to raise
     other.rollback()
     assert a.execute("SELECT COUNT(*) FROM claude_calls").fetchone() == (0,)
+
+
+def test_a_failed_local_only_job_stays_local(backend, tmp_path, monkeypatch):
+    from tools import escalate
+    monkeypatch.setattr(escalate, "AUDIT_DB", tmp_path / "a.db")
+    monkeypatch.setattr(escalate.hand_to_claude, "__defaults__", (lambda *a, **k: 1 / 0, None))
+    con = queue(tmp_path)
+    FakeLlama.queue = [{**LLAMA_REPLY, "choices": [{"message": {"content": ""}}]}]  # empty reply: normally Claude's turn
+    jid = jobs.submit(con, "gpu", "my idea", tools=True, senior=True, local_only=True)
+    run_once(con, backend, None, tmp_path / "ws")
+    job = jobs.get(con, jid)
+    assert job.status == "failed" and "Claude is not used" in job.error

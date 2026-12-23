@@ -243,3 +243,20 @@ def test_claude_budget_command(con, tmp_path, monkeypatch):
 def test_owner_asks_are_marked_for_the_guard(con):
     assert jobs.get(con, h(con, "claude, hi").job_id).owner_claude
     assert not jobs.get(con, h(con, "backtest CCL").job_id).owner_claude  # automatic route: paced
+
+
+def test_a_private_chat_never_goes_to_claude(con):
+    assert "Private on" in h(con, "private on").text
+    for text in ("run a backtest on CCL", "that's wrong, try again", "hi"):
+        job = jobs.get(con, h(con, text).job_id)
+        assert (job.agent, job.local_only, job.senior) == ("gpu", True, False), text
+        assert "hand_to_claude" not in job.system
+    for text in ("claude, look at this", "claude on"):
+        out = h(con, text)
+        assert out.job_id is None and "private" in out.text
+    assert not c.claude_mode(con, "!room")
+    assert "Private off" in h(con, "private off").text
+    job = jobs.get(con, h(con, "run a backtest on CCL").job_id)
+    assert job.senior and not job.local_only
+    c.set_claude_mode(con, "!room", True)
+    assert "can't be private" in h(con, "private on").text and not c.private(con, "!room")

@@ -20,7 +20,7 @@ from contextlib import closing
 
 from agent import approvals, audit, claude_chat, jobs, usage_guard
 from agent import verify
-from agent.front import FRONT_SYSTEM, route
+from agent.front import front_system, route
 from chat import claude_mode as full_claude
 from chat import memory, voice
 from tools.policy import classify, effect
@@ -38,6 +38,7 @@ Claude: the 🟣 Claude chat is a full Claude Code session on the PC. In any oth
 Voice: answers over 30 words come as a voice message.
   text                the last answer in writing ("... in text" in a question works too)
   voice on | off      voice for long answers in this chat
+  private on | off    this chat never uses Claude: only the models on this PC
   claude budget       Claude usage and limits; change with e.g.
                       claude budget week 90 | 5h 95 | burst 30   (percent)"""
 
@@ -71,7 +72,8 @@ MODE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS chat_modes (
     room_id TEXT PRIMARY KEY,
     claude INTEGER NOT NULL DEFAULT 0,  -- 1: every message in this chat goes to Claude (owner's choice)
-    voice INTEGER                       -- 0: long answers stay text; 1 or not set: spoken (chat/voice.py)
+    voice INTEGER,                      -- 0: long answers stay text; 1 or not set: spoken (chat/voice.py)
+    private INTEGER                     -- 1: nothing in this chat is sent to Claude
 )"""
 COLUMNS = {"threaded": "INTEGER NOT NULL DEFAULT 1", "user_text": "TEXT",  # added after the first version
            "route": "TEXT", "route_reason": "TEXT"}
@@ -96,9 +98,10 @@ def init(con: sqlite3.Connection) -> None:
     claude_chat.init(con)
     con.execute(FILES_SCHEMA)
     con.execute(MODE_SCHEMA)
-    if "voice" not in {row[1] for row in con.execute("PRAGMA table_info(chat_modes)")}:
+    have = {row[1] for row in con.execute("PRAGMA table_info(chat_modes)")}
+    for col in {"voice", "private"} - have:
         try:
-            con.execute("ALTER TABLE chat_modes ADD COLUMN voice INTEGER")
+            con.execute(f"ALTER TABLE chat_modes ADD COLUMN {col} INTEGER")
         except sqlite3.OperationalError:  # another service added it at the same moment
             pass
     con.execute(SCHEMA)
@@ -126,6 +129,10 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
                         if plain == "voice on" else "💬 **Voice off**: all answers here are text.")
     if plain in ("text", "full text", "text please", "as text", "in text"):
         return Outgoing(last_answer(con, room_id) or "There is no earlier answer in this chat.")
+    if plain in ("private on", "private off"):
+        return Outgoing(private_command(con, room_id, plain == "private on"))
+    if private(con, room_id) and (plain == "claude on" or ASK_CLAUDE.match(msg)):
+        return Outgoing("🔒 This chat is private, so I did not send that to Claude. Use **private off** first.")
     if claude_mode(con, room_id) and plain not in ("claude off", "claude on", "status", "jobs") \
             and not plain.startswith("claude budget"):
         reply = full_claude.command(con, room_id, msg, now)
@@ -170,7 +177,8 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     if asked and msg[asked.end():].strip():
         msg = msg[asked.end():].strip()
     why = "owner asked for Claude" if asked else None
-    senior = why is not None or wants_senior(con, room_id, msg)
+    local_only = private(con, room_id)
+    senior = not local_only and (why is not None or wants_senior(con, room_id, msg))
     prompt = memory.prompt(con, room_id, msg)
     files = pending_files(con, room_id, now)
     if files:
@@ -180,15 +188,16 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     try:
         folder = memory.room_folder(room_id)
         folder.mkdir(parents=True, exist_ok=True)
-        job_id = jobs.submit(con, r.agent, prompt, system=FRONT_SYSTEM, tools=True,
+        job_id = jobs.submit(con, r.agent, prompt, system=front_system(claude=not local_only), tools=True,
                              files=tuple(p for _, p in files), shared_workspace=folder, senior=senior,
-                             owner_claude=why is not None)
+                             owner_claude=why is not None, local_only=local_only)
     except (OSError, ValueError) as e:
         return Outgoing(f"could not attach the files: {e}")
     con.executemany("UPDATE chat_files SET job_id = ? WHERE id = ?", [(job_id, i) for i, _ in files])
     con.execute("INSERT INTO chat_jobs (job_id, room_id, event_id, created, threaded, user_text, route, route_reason)"
                 " VALUES (?,?,?,?,0,?,?,?)", (job_id, room_id, event_id, now, msg, "claude" if senior else r.agent,
-                                              why or ("analysis or pushback" if senior else r.reason)))
+                                              why or ("analysis or pushback" if senior else r.reason)
+                                              + ("; private" if local_only else "")))
     con.commit()
     return Outgoing("", job_id, quiet=True)
 
@@ -248,6 +257,22 @@ def set_voice(con: sqlite3.Connection, room_id: str, on: bool) -> None:
     con.execute("INSERT INTO chat_modes (room_id, voice) VALUES (?, ?) ON CONFLICT(room_id) DO UPDATE SET"
                 " voice = excluded.voice", (room_id, int(on)))
     con.commit()
+
+
+def private_command(con: sqlite3.Connection, room_id: str, on: bool) -> str:
+    if on and claude_mode(con, room_id):
+        return "This chat is Claude itself, so it can't be private. Make another one with **new <name>** and say **private on** there."
+    con.execute("INSERT INTO chat_modes (room_id, private) VALUES (?, ?) ON CONFLICT(room_id) DO UPDATE SET"
+                " private = excluded.private", (room_id, int(on)))
+    con.commit()
+    return ("🔒 **Private on**: from now on only the models on this PC answer here, never Claude. Web searches still "
+            "go out to the internet." if on else
+            "🔓 **Private off**: Claude can be used here again, and it then sees this chat's recent messages and notes.")
+
+
+def private(con: sqlite3.Connection, room_id: str) -> bool:
+    row = con.execute("SELECT private FROM chat_modes WHERE room_id = ?", (room_id,)).fetchone()
+    return bool(row and row[0])
 
 
 def voice_setting(con: sqlite3.Connection, room_id: str) -> bool | None:
@@ -340,11 +365,14 @@ def finished(con: sqlite3.Connection) -> list[Finished]:
     out = []
     for job_id, room_id, event_id, threaded in rows:
         job = jobs.get(con, job_id)
-        question = con.execute("SELECT user_text FROM chat_jobs WHERE job_id = ?", (job_id,)).fetchone()[0] or ""
+        question, reason = (x or "" for x in con.execute(
+            "SELECT user_text, route_reason FROM chat_jobs WHERE job_id = ?", (job_id,)).fetchone())
         speak = False
         if job.status == "done":
             text = job.result or ""
             speak = voice_setting(con, room_id) is not False and voice.wanted(text, question)
+            if reason.startswith(claude_chat.BLOCKED):
+                text = f"🖥️ _From your GPU model, not checked by Claude._\n\n{text}"
             if len(text) > MAX_REPLY_CHARS:
                 text = text[:MAX_REPLY_CHARS] + f"\n\n[cut at {MAX_REPLY_CHARS} characters]"
         elif job.agent == claude_chat.AGENT:

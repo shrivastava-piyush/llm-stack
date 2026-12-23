@@ -91,8 +91,10 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
     ctx.workspace.mkdir(parents=True, exist_ok=True)
     if job.owner_claude:
         ctx.flags.add("owner_claude")  # the usage guard skips pacing for the owner's own asks
+    if job.local_only:
+        ctx.flags.add("local_only")  # tools/escalate.py then never calls Claude
     r, fallback = None, ""
-    if job.senior:  # analysis, pushback or the owner asked for Claude: Claude handles it (local agent if it can't)
+    if job.senior and not job.local_only:  # analysis, pushback or the owner asked for Claude: Claude handles it (local agent if it can't)
         r = claude_takeover(AgentResult(False, "the owner asked for Claude, or analysis work, or the owner was not "
                                         "satisfied with the previous answer: plan it, check it, and compute with "
                                         "real data", 0, 0, []), ctx)

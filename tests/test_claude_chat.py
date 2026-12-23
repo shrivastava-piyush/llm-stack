@@ -10,7 +10,7 @@ import time
 import pytest
 
 from agent import audit, claude_chat, jobs, usage_guard
-from chat import claude_mode, commands
+from chat import claude_mode, commands, memory
 
 FAKE = r'''
 import json, queue, sys, threading, time
@@ -39,6 +39,13 @@ while (m := q.get()) is not None:
     out(type="rate_limit_event", rate_limit_info={"status": "allowed", "unifiedWindows": {
         "five_hour": {"utilization": 0.1, "resetsAt": 4e9}, "seven_day": {"utilization": 0.2, "resetsAt": 4e9}}})
     if "crash" in text: print("boom: out of cheese", flush=True); sys.exit(3)
+    if "BLOCK" in text:
+        cat = text.split("BLOCK ")[1].split()[0]
+        out(type="system", subtype="model_refusal_no_fallback", original_model="next-opus", api_refusal_category=cat)
+        result("API Error: refused"); continue
+    if "SWITCH" in text:
+        out(type="system", subtype="model_refusal_fallback", direction="retry", scope="session",
+            original_model="next-opus", fallback_model="older-opus", api_refusal_category="frontier_llm")
     out(type="assistant", message={"content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look around"}}]})
     stopped, extra = False, []
     while "long" in text and not extra:
@@ -241,3 +248,32 @@ def test_open_a_copy_of_a_terminal_conversation(svc, tmp_path, monkeypatch):
     assert a[a.index("--resume") + 1] == "abcdef12-0" and "--fork-session" in a
     svc.done(svc.say("more").job_id)
     assert len(svc.starts()) == 1
+
+
+def test_a_blocked_llm_research_message_goes_to_the_gpu_and_the_chat_is_told(svc, tmp_path, monkeypatch):
+    monkeypatch.setattr(memory, "ROOMS", tmp_path / "rooms")
+    svc.done(svc.say("we predict the next app").job_id)
+    data = tmp_path / "apps.csv"
+    data.write_text("x")
+    commands.add_file(svc.con, "!a", data)
+    old = svc.done(svc.say("BLOCK frontier_llm write the training loop").job_id)
+    assert old.status == "failed" and "GPU model took over" in old.error
+    gpu = jobs.get(svc.con, old.id + 1)
+    assert (gpu.agent, gpu.status, gpu.local_only, gpu.senior, gpu.tools) == ("gpu", "queued", True, False, True)
+    assert "write the training loop" in gpu.prompt and "we predict the next app" in gpu.prompt
+    assert "hand_to_claude" not in gpu.system and (memory.room_folder("!a") / "apps.csv").is_file()
+    (note,) = svc.con.execute("SELECT body FROM claude_outgoing").fetchone()
+    assert "next-opus blocked this (LLM research)" in note
+    jobs.finish(svc.con, gpu.id, "def train(): ...")
+    last = commands.finished(svc.con)[-1]
+    assert last.job_id == gpu.id and last.text.startswith("🖥️ _From your GPU model") and "def train" in last.text
+    assert old.id not in [f.job_id for f in commands.finished(svc.con)]
+    assert svc.done(svc.say("hello").job_id).result == "echo: hello"  # the block does not stick to later turns
+
+
+def test_other_blocks_are_reported_and_a_switch_to_an_older_claude_is_said(svc):
+    j = svc.done(svc.say("BLOCK bio something").job_id)
+    assert j.status == "failed" and "next-opus blocked this (bio)" in j.error
+    assert svc.con.execute("SELECT COUNT(*) FROM jobs WHERE agent = 'gpu'").fetchone() == (0,)
+    r = svc.done(svc.say("SWITCH please").job_id).result
+    assert "next-opus blocked this (LLM research); older-opus answered instead" in r and "echo: SWITCH" in r

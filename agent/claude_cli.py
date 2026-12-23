@@ -24,6 +24,34 @@ def claude_bin() -> str:
         return found
     local = Path.home() / ".local/bin/claude"
     return str(local) if local.exists() else "claude"
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """Claude's safeguards stopped a request (stop_reason "refusal"), as Claude Code reports it."""
+    model: str
+    category: str          # "frontier_llm" (LLM research), "cyber", "bio", ...; "" when not given
+    fallback: str = ""     # the Claude model that answered instead, if any
+
+    def __str__(self) -> str:
+        return f"{self.model} blocked this ({CATEGORIES.get(self.category, self.category) or 'no reason given'})"
+
+
+CATEGORIES = {"frontier_llm": "LLM research"}
+
+
+def parse_refusal(e: dict) -> Refusal | None:
+    """Fields: SDKModelRefusal(No)FallbackMessage in the Claude Agent SDK. A helper's own fallback ("local")
+    and the later notes about the same switch do not count."""
+    kind = e.get("subtype") if e.get("type") == "system" else None
+    if kind == "model_refusal_no_fallback":
+        return Refusal(str(e.get("original_model") or "Claude"), str(e.get("api_refusal_category") or ""))
+    if kind == "model_refusal_fallback" and e.get("direction") == "retry" and e.get("scope") != "local":
+        return Refusal(str(e.get("original_model") or "Claude"), str(e.get("api_refusal_category") or ""),
+                       str(e.get("fallback_model") or "another model"))
+    return None
+
+
 TIMEOUT_S = 1800.0  # estimate: a planned task with several local hand-offs
 
 
@@ -97,6 +125,10 @@ def parse_result(stdout: str) -> ClaudeResult:
     tokens_in = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens",
                                                  "cache_read_input_tokens"))
     text = d.get("result") or ""
+    blocked = next((r for r in map(parse_refusal, events) if r and not r.fallback), None)
+    if blocked:
+        d = {**d, "is_error": True}
+        text = str(blocked)
     ok = not d.get("is_error") and d.get("subtype", "success") == "success" and bool(text.strip())
     return ClaudeResult(ok, text, float(d.get("total_cost_usd") or 0.0), tokens_in, int(u.get("output_tokens") or 0),
                         int(d.get("num_turns") or 0), (d.get("duration_ms") or 0) / 1000,

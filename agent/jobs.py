@@ -36,14 +36,16 @@ CREATE TABLE IF NOT EXISTS jobs (
     tools       INTEGER NOT NULL DEFAULT 0,
     workspace   TEXT,
     senior      INTEGER NOT NULL DEFAULT 0,
-    owner_claude INTEGER NOT NULL DEFAULT 0
+    owner_claude INTEGER NOT NULL DEFAULT 0,
+    local_only  INTEGER NOT NULL DEFAULT 0
 );
 """
 # columns added after the first release: name -> DDL, applied by init() to older databases
 MIGRATIONS: dict[str, str] = {"tools": "ALTER TABLE jobs ADD COLUMN tools INTEGER NOT NULL DEFAULT 0",
                                "workspace": "ALTER TABLE jobs ADD COLUMN workspace TEXT",
                                "senior": "ALTER TABLE jobs ADD COLUMN senior INTEGER NOT NULL DEFAULT 0",
-                               "owner_claude": "ALTER TABLE jobs ADD COLUMN owner_claude INTEGER NOT NULL DEFAULT 0"}
+                               "owner_claude": "ALTER TABLE jobs ADD COLUMN owner_claude INTEGER NOT NULL DEFAULT 0",
+                               "local_only": "ALTER TABLE jobs ADD COLUMN local_only INTEGER NOT NULL DEFAULT 0"}
 
 # Index to speed up common queries
 INDEX: str = """
@@ -79,12 +81,14 @@ class Job:
     workspace: str | None = None  # shared folder (a chat's project folder); None = the job's own folder
     senior: bool = False          # start with Claude (owner corrected or retried the local answer)
     owner_claude: bool = False    # the owner asked for Claude by name: no pacing, only the hard caps
+    local_only: bool = False      # never goes to Claude (private chat, or Claude blocked it)
 
     @staticmethod
     def from_row(row: dict) -> "Job":
         """Create a :class:`Job` from a column-name -> value mapping."""
         return Job(**{**row, "tools": bool(row["tools"]), "senior": bool(row["senior"]),
-                       "owner_claude": bool(row.get("owner_claude", 0))})
+                       "owner_claude": bool(row.get("owner_claude", 0)),
+                       "local_only": bool(row.get("local_only", 0))})
 
 
 # --------------------------------------------------------------------------- #
@@ -132,6 +136,7 @@ def submit(
     shared_workspace: Path | None = None,
     senior: bool = False,
     owner_claude: bool = False,
+    local_only: bool = False,
 ) -> int:
     """
     Insert a new job into the queue.
@@ -159,8 +164,8 @@ def submit(
         """
         INSERT INTO jobs
         (created, updated, agent, status, prompt, system, max_tokens,
-         parent_id, depth, tools, workspace, senior, owner_claude)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         parent_id, depth, tools, workspace, senior, owner_claude, local_only)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             now,
@@ -176,6 +181,7 @@ def submit(
             str(shared_workspace) if shared_workspace else None,
             int(senior or owner_claude),
             int(owner_claude),
+            int(local_only),
         ),
     )
     job_id = cur.lastrowid
