@@ -6,6 +6,7 @@ Run: .venv/bin/python -m agent.worker --agent gpu
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import logging
 import re
 import signal
@@ -19,8 +20,9 @@ import agent.backends as backends
 import agent.audit as audit
 import agent.jobs as jobs
 from agent import approvals
-from agent import verify
+from agent import plain, verify
 from agent.claude_cli import claude_bin
+from agent.front import STYLE
 from agent.loop import BAD_CALL, TOOL_SYSTEM, AgentResult, run_agent, save_transcript
 from tools import escalate
 from tools.base import FinalAnswer
@@ -93,7 +95,7 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
         ctx.flags.add("owner_claude")  # the usage guard skips pacing for the owner's own asks
     if job.local_only:
         ctx.flags.add("local_only")  # tools/escalate.py then never calls Claude
-    r, fallback = None, ""
+    r, fallback, local = None, "", False
     if job.senior and not job.local_only:  # analysis, pushback or the owner asked for Claude: Claude handles it (local agent if it can't)
         r = claude_takeover(AgentResult(False, "the owner asked for Claude, or analysis work, or the owner was not "
                                         "satisfied with the previous answer: plan it, check it, and compute with "
@@ -115,12 +117,18 @@ def run_tool_job(con: sqlite3.Connection, job: jobs.Job, backend: backends.Backe
         if r.ok and NO_ACCESS.search(r.answer):  # "I can't look that up" is a failure, not an answer
             r = AgentResult(False, f"answered that it had no access: {r.answer[:150]}", r.steps, r.tool_calls,
                             r.messages)
+        local = r.ok
         if not r.ok:  # routing rule (owner decision): the local agent failed -> Claude takes the task over
             save_transcript(r, ctx, name="transcript-local.json")
             r = claude_takeover(r, ctx)
     save_transcript(r, ctx)
     if r.ok and verify.is_analysis(job.prompt):
-        r = verified(r, ctx, job)
+        checked = verified(r, ctx, job)
+        local, r = local and checked is r, checked  # Claude's retry or the honest report: not rewritten
+    if r.ok and local and job.system.endswith(STYLE):  # a local model's chat answer: plain words (agent/plain.py)
+        keep = ((lambda t: not verification_problems(replace(r, answer=t), ctx, job))
+                if verify.is_analysis(job.prompt) else (lambda t: True))
+        r = replace(r, answer=plain.simplify(r.answer, backend, audit_con, f"job:{job.id}:plain", keep))
     if r.ok:
         jobs.finish(con, job.id, fallback + r.answer)
         logging.info(f"Job {job.id} finished ({r.steps} steps, {r.tool_calls} tool calls)")

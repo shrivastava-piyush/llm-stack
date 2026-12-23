@@ -255,3 +255,15 @@ def test_a_failed_local_only_job_stays_local(backend, tmp_path, monkeypatch):
     run_once(con, backend, None, tmp_path / "ws")
     job = jobs.get(con, jid)
     assert job.status == "failed" and "Claude is not used" in job.error
+
+
+def test_a_hard_local_chat_answer_is_put_in_plain_words(backend, tmp_path, monkeypatch):
+    from agent import plain
+    from agent.front import front_system
+    monkeypatch.setattr(plain, "simplify", lambda text, *a: "plain: " + text)
+    con = queue(tmp_path)
+    chat = jobs.submit(con, "gpu", "explain attention", system=front_system(claude=False), tools=True, local_only=True)
+    other = jobs.submit(con, "gpu", "summarise", system="brief", tools=True, local_only=True)
+    run_once(con, backend, None, tmp_path / "ws")
+    run_once(con, backend, None, tmp_path / "ws")
+    assert jobs.get(con, chat).result == "plain: hello" and jobs.get(con, other).result == "hello"

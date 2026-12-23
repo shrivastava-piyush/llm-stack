@@ -340,6 +340,10 @@
   over. A polite refusal in plain text is not detected. `private on` in a chat: its jobs are local_only and
   tools/escalate.py never calls Claude for them. Tested with a simulated block + the real GPU model; no real
   block has been seen yet.
+- 2026-12-23 plain words (owner: enforced in code, not a prompt rule): agent/plain.py measures a local model's
+  chat answer (sentence length, long-word share; code and links left out) and, if hard, has the same model
+  rewrite it once. Code blocks come back byte for byte; the rewrite is dropped if it is not plainer, adds a
+  number, or fails the verification gate. Live: 2/2 hard GPU answers rewritten plainer (~20 s extra each).
 
 ### Blocked on user
 
