@@ -17,6 +17,7 @@ MAX_TEXT_WORDS = 30  # the owner's limit: longer answers are spoken
 MODELS = Path(os.environ.get("LLM_VOICE_DIR", Path.home() / "llm-data/models/voice"))
 MODEL, VOICES = "kokoro-v1.0.onnx", "voices-v1.0.bin"
 VOICE, LANG = "af_heart", "en-us"
+SPEED = 1.25        # owner, 2026-12-24: 1.25x, made in the voice itself (the player's speeds are 1, 1.5, 2)
 TIMEOUT_S = 600.0    # measured: about 5 s per 1,000 characters
 OPUS_RATE = "24k"
 REPO = Path(__file__).resolve().parents[1]
@@ -100,7 +101,8 @@ def make(answer: str, out: Path) -> bool:
 
 def main() -> None:
     from kokoro_onnx import Kokoro  # only here: the bot itself never loads the model
-    samples, rate = Kokoro(str(MODELS / MODEL), str(MODELS / VOICES)).create(sys.stdin.read(), voice=VOICE, lang=LANG)
+    samples, rate = Kokoro(str(MODELS / MODEL), str(MODELS / VOICES)).create(sys.stdin.read(), voice=VOICE,
+                                                                                       speed=SPEED, lang=LANG)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", "1", "-i", "-",
                     "-c:a", "libopus", "-b:a", OPUS_RATE, "-application", "voip", sys.argv[1]],
                    input=samples.astype("float32").tobytes(), check=True)
