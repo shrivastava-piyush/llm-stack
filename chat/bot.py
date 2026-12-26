@@ -173,6 +173,23 @@ class Bot:
         self.add_chat(r.room_id)
         write_private(DIR / "state.json", self.state)
 
+    async def ensure_gpu_room(self) -> None:
+        """One-off tasks for the models on this PC, never Claude (owner, 2026-12-26), created once."""
+        if self.state.get("gpu_room"):
+            return
+        r = await self.client.room_create(visibility=RoomVisibility.private, invite=[self.owner],
+                                          preset=RoomPreset.trusted_private_chat, name="🟢 GPU tasks",
+                                          topic="One-off tasks for the models on this PC (each message stands alone). "
+                                                "Never Claude.",
+                                          initial_state=[ENCRYPTED])
+        if not isinstance(r, RoomCreateResponse):
+            log.error("GPU room creation failed: %s", r)
+            return
+        commands.set_private(self.con, r.room_id, True, locked=True)
+        self.state["gpu_room"] = r.room_id
+        self.add_chat(r.room_id)
+        write_private(DIR / "state.json", self.state)
+
     def stats_now(self, period: stats.Period) -> str:
         """Runs in a worker thread (asyncio.to_thread): its own connections, since SQLite ones are per-thread."""
         with closing(audit.connect()) as acon, closing(sqlite3.connect(self.db)) as jcon:
@@ -363,6 +380,7 @@ class Bot:
         room = await self.ensure_room()
         await self.ensure_stats_room()
         await self.ensure_claude_room()
+        await self.ensure_gpu_room()
         if (claude := self.state.get("claude_room")) and commands.voice_setting(self.con, claude) is None:
             commands.set_voice(self.con, claude, False)  # owner: voice in all the other chats, not this one
         await self.client.sync(timeout=0, full_state=True)  # skip history: callbacks only see new events

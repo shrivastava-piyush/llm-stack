@@ -260,3 +260,15 @@ def test_a_private_chat_never_goes_to_claude(con):
     assert job.senior and not job.local_only
     c.set_claude_mode(con, "!room", True)
     assert "can't be private" in h(con, "private on").text and not c.private(con, "!room")
+
+
+def test_the_gpu_chat_stays_private(con):
+    c.set_private(con, "!room", True, locked=True)
+    assert "stays private" in h(con, "private off").text and c.private(con, "!room")
+    assert "private" in h(con, "claude, hi").text and "private" in h(con, "claude on").text
+    first = h(con, "run a backtest on CCL").job_id
+    job = jobs.get(con, first)
+    assert (job.local_only, job.senior) == (True, False)
+    jobs.claim(con, "gpu")
+    jobs.finish(con, first, "done: +3%")
+    assert jobs.get(con, h(con, "now do KO").job_id).prompt == "now do KO"  # one-off: no earlier turns

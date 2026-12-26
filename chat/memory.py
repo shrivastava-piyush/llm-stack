@@ -113,6 +113,10 @@ def collect(con: sqlite3.Connection) -> int:
 def maintain(con: sqlite3.Connection) -> None:
     """One housekeeping pass for every chat: store finished summaries, start due ones."""
     collect(con)
+    one_off = {r for (r,) in con.execute("SELECT room_id FROM chat_modes WHERE private = 2")} \
+        if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'chat_modes'").fetchone() else set()
     for (room_id,) in con.execute("SELECT DISTINCT room_id FROM chat_jobs").fetchall():
+        if room_id in one_off:  # one-off tasks (chat/commands.py): no notes needed
+            continue
         if turns := due(con, room_id):
             start(con, room_id, turns)

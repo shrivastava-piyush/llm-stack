@@ -39,6 +39,7 @@ Voice: answers over 30 words come as a voice message.
   text                the last answer in writing ("... in text" in a question works too)
   voice on | off      voice for long answers in this chat
   private on | off    this chat never uses Claude: only the models on this PC
+The 🟢 GPU tasks chat: one-off tasks for the models on this PC (each message stands alone), never Claude.
   claude budget       Claude usage and limits; change with e.g.
                       claude budget week 90 | 5h 95 | burst 30   (percent)"""
 
@@ -73,7 +74,7 @@ CREATE TABLE IF NOT EXISTS chat_modes (
     room_id TEXT PRIMARY KEY,
     claude INTEGER NOT NULL DEFAULT 0,  -- 1: every message in this chat goes to Claude (owner's choice)
     voice INTEGER,                      -- 0: long answers stay text; 1 or not set: spoken (chat/voice.py)
-    private INTEGER                     -- 1: nothing in this chat is sent to Claude
+    private INTEGER                     -- 1: nothing in this chat is sent to Claude; 2: and it can't be turned off
 )"""
 COLUMNS = {"threaded": "INTEGER NOT NULL DEFAULT 1", "user_text": "TEXT",  # added after the first version
            "route": "TEXT", "route_reason": "TEXT"}
@@ -179,7 +180,7 @@ def handle(con: sqlite3.Connection, text: str, room_id: str, event_id: str,
     why = "owner asked for Claude" if asked else None
     local_only = private(con, room_id)
     senior = not local_only and (why is not None or wants_senior(con, room_id, msg))
-    prompt = memory.prompt(con, room_id, msg)
+    prompt = msg if locked(con, room_id) else memory.prompt(con, room_id, msg)  # 🟢 GPU tasks: one-off
     files = pending_files(con, room_id, now)
     if files:
         prompt += "\n\n(The owner sent these files; they are in your workspace: " + \
@@ -262,12 +263,25 @@ def set_voice(con: sqlite3.Connection, room_id: str, on: bool) -> None:
 def private_command(con: sqlite3.Connection, room_id: str, on: bool) -> str:
     if on and claude_mode(con, room_id):
         return "This chat is Claude itself, so it can't be private. Make another one with **new <name>** and say **private on** there."
-    con.execute("INSERT INTO chat_modes (room_id, private) VALUES (?, ?) ON CONFLICT(room_id) DO UPDATE SET"
-                " private = excluded.private", (room_id, int(on)))
-    con.commit()
+    if not on and locked(con, room_id):
+        return "🔒 This chat is only for the models on this PC, so it stays private. Use another chat for Claude."
+    set_private(con, room_id, on)
     return ("🔒 **Private on**: from now on only the models on this PC answer here, never Claude. Web searches still "
             "go out to the internet." if on else
             "🔓 **Private off**: Claude can be used here again, and it then sees this chat's recent messages and notes.")
+
+
+def set_private(con: sqlite3.Connection, room_id: str, on: bool, locked: bool = False) -> None:
+    """locked: can't be turned off from the chat, and each message is a one-off task (no earlier messages go
+    with it): the 🟢 GPU tasks chat."""
+    con.execute("INSERT INTO chat_modes (room_id, private) VALUES (?, ?) ON CONFLICT(room_id) DO UPDATE SET"
+                " private = excluded.private", (room_id, 2 if locked else int(on)))
+    con.commit()
+
+
+def locked(con: sqlite3.Connection, room_id: str) -> bool:
+    row = con.execute("SELECT private FROM chat_modes WHERE room_id = ?", (room_id,)).fetchone()
+    return bool(row and row[0] == 2)
 
 
 def private(con: sqlite3.Connection, room_id: str) -> bool:
